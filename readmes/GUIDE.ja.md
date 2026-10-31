@@ -55,22 +55,34 @@ codex plugin add llmwiki@llmwiki
 
 1. **キャプチャ**（自動） — バックグラウンドのデーモンが、すべてのセッションのtranscriptをキューに入れます。フォルダやターミナルは問いません。
 2. **更新**（`/wiki-save`） — キューの新しい部分を、プロジェクトのログ層（`2_milestone`、`3_decision`、`4_insight`）に追記します。
-3. **統合**（`/wiki-save`、`/wiki-deep`） — ログを概念ごとのページ（`5_topic/`）にまとめます。
+3. **統合**（`/wiki-deep`） — ログを概念ごとのページ（`5_topic/`）にまとめ、overviewを更新します。
 4. **読み取り**（自動） — セッション開始時にL0とページへのポインタ、プロンプトごとに関連ポインタや抜粋を最大3つ、ルールが掛かったファイルの編集前にはそのルール（Claude Code）。
 5. **クイズ**（`/wiki-quiz`） — wikiの決定から作る間隔反復の質問。人のための段階です。
-6. **自己治癒**（`/wiki-save`、`/wiki-deep`） — `lint` が構造を、`review` が意味を点検し、`gaps` が欠けているものを追跡します。
+6. **自己治癒** — `/wiki-save` は構造を `lint` で検査します。`/wiki-deep` は意味のレビューとギャップを扱います。レビュープロバイダーがなければ、現在のセッションで `review-input` を読み、`review-import` で助言案を提出できます。
 
 役割分担:
 
-- **事実** — AIが無人で書く。
-- **判断**（方向性・決定・矛盾） — 常に人。
+- **事実と日常の決定** — 利用者がwikiコマンドを呼び出したとき、AIが根拠を確認して記録します。
+- **方向性と未解決の矛盾** — 人が判断します。
 - **自分の決定についての記憶** — `/wiki-quiz` で保つ。
 - ページは生のtranscriptからだけ作り、他のwikiページから作り直しません。
 
 transcriptはllmwikiではなく、エージェントのファイルです。
 
-- 各エージェントのスケジュールで入れ替わります（Claude Codeは約30日、Codexは終了したセッションを `.zst` に圧縮）。llmwikiはコピーを作りません。
+- 各エージェントのスケジュールで入れ替わります（Claude Codeは約30日、Codexは終了したセッションを `.zst` に圧縮）。原本は保存せず、保存処理では後述の抽出スナップショットをキャッシュします。
 - 残したいセッションは、消える前に `/wiki-save` で締めます。transcriptがすでにないキュー行は、deepパスが整理します（`capture-prune`、30日のガード）。
+
+### 保存と検索
+
+wikiの知識を作成・変更・削除するには、`/wiki-save`、`/wiki-deep`、または具体的な記録作業への承認が必要です。自動キャプチャ・索引・キャッシュは知識を書き換えません。決定の兆候がある8ターン以上のセッションには一度だけ保存を提案できますが、保存するかは利用者が決めます。
+
+`/wiki-save` は未処理の会話を発言20件ずつ読みます。長い発言を分割せず、短い結論も残します。CLIでは `llmwiki update-next <repo> <transcript> --page N` を順番に実行します。`new_offset=withheld` は続きがある印で、最終ページだけが `update-done` 用のオフセットを返します。ツールのデータ・ハーネスの自動文脈・認証情報は引き続きフィルタリングします。
+
+処理済みの抽出はローカルの `capture.db` にスナップショットとして保持し、再読時も同じ内容を返します。追加の会話はその処理が終わってから読みます。完了・スキップ・キュー削除・パス移動・保管期限切れの処理で消去します。未完了のものはキュー記録またはローカル状態を削除するまで残る場合があります。
+
+廃止・cold・期限切れ・出典変更・誤り報告のあるルールは、開始時の文脈内のリンク先も含め、自動注入しません。保存したページは変更せず、出典が変わっただけで誤りとは判定しません。原資料を確認して再検証します。
+
+関連コミットは `LLMWIKI_TURN_COMMITS=off`、記録内に対象がない旨の案内は `LLMWIKI_TURN_ABSENT=off`、解析キャッシュは `LLMWIKI_PAGE_CACHE=off`、保存の提案は `LLMWIKI_SAVE_NUDGE=off` で無効にできます。任意の `injected` / `injected-feedback` は明示的な締めくくりでページ版ごとの評価を記録します。不明は中立、誤りは `recheck` で原資料から再確認します。
 
 [Andrej Karpathy: LLM wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) · [Open Knowledge Format](https://github.com/GoogleCloudPlatform/open-knowledge-format)
 
@@ -129,7 +141,7 @@ wikiが何が欠けているかを報告し、人は判断だけを埋めます�
 
 - `/wiki-save`・`/wiki-deep` のとき:
     1. `lint`（決定的） — 構造: orphan・stale・danglingのページ。
-    2. `review`（生成的） — 意味: 矛盾・古くなった主張・概念の欠落。締めくくりでは期限が来たときだけ実行し（`--if-due`、既定7日、`LLMWIKI_REVIEW_INTERVAL_DAYS`）、最近のページと関連ページだけを見ます。deepパスは常に実行します。
+    2. `review`（生成的） — 意味: 矛盾・古くなった主張・概念の欠落。通常の `/wiki-save` ではなく `/wiki-deep` で行います。直接呼ぶ場合は `--if-due` を使えます（`LLMWIKI_REVIEW_INTERVAL_DAYS`、既定7日）。
     3. `gaps` — 概念の欠落と次の質問を `0_review/gap-queue.md` に集めます。
 - ギャップは、誰かがそのテーマで作業したとき、deepパスが埋めたとき、または `review` が2回続けて報告しなかったときに閉じます。
 - 乏しい根拠からページを作り出すことはしません。
@@ -354,13 +366,14 @@ cd ~/llmwiki
 | 何 | 場所 | 保持 |
 |---|---|---|
 | キャプチャキュー（どのリポジトリでいつ作業したか — メタデータのみ） | `<state>/capture.db` | `--purge-data` まで |
+| 保存処理用の抽出スナップショット | `<state>/capture.db` | キュー記録とともに削除（保存と検索を参照） |
 | デーモンログ（集計値のみ。未登録プロジェクトのパスは記録しない） | `<state>/daemon.log` | `--purge-data` まで |
-| OpenCodeのtranscriptエクスポート（会話本文 — llmwikiが保存する唯一の本文） | `<state>/opencode-export/` | **30日後に自動削除** |
+| OpenCodeのtranscriptエクスポート（会話本文） | `<state>/opencode-export/` | **30日後に自動削除** |
 | プロジェクトごとのインデックスとキャッシュ（再生成可能） | `<state>/projects/<id>/` | 圧縮。60日使われなければ削除 |
 
 - `<state>` の既定は `$XDG_DATA_HOME/llmwiki` です。古いインストールの `<clone>/.state` があればそれを使い続け、`llmwiki migrate-state` で移せます。
 - 状態ディレクトリとその中のファイルは、非公開の権限（`0700` / `0600`）で作られます。
-- ClaudeとCodexのtranscriptは、ハーネスの保存場所からその場で読むだけで、コピーは作りません。
+- ClaudeとCodexの原本はハーネスの保存場所で読みます。保存処理の抽出スナップショットは `<state>/capture.db` に保持し、前述のキュー記録の寿命に合わせて削除します。
 - 保存場所は3つ、それぞれ持ち主は一つ:
     - キャプチャキュー — 中央、`<state>` の下
     - コンテンツ — 各リポジトリの `docs/wiki/`（Markdownが原本）

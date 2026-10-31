@@ -39,10 +39,12 @@ so it is never committed) and is revoked with `llmwiki disable <repo>`.
 ## Data — where it lives and who reads it
 
 **Written, always outside your repository.** Derived state lives in the platform state directory
-(`$XDG_DATA_HOME/llmwiki`, default `~/.local/share/llmwiki`), one directory per project:
+(`$XDG_DATA_HOME/llmwiki`, default `~/.local/share/llmwiki`), with shared capture state and
+per-project indexes:
 
 - `index.db` — SQLite full-text index of that repository's own wiki pages
-- capture queue — which sessions have been filed into the wiki (paths and offsets, not content)
+- capture queue — which sessions have been filed into the wiki (paths and offsets)
+- `capture.db` also holds screened transcript snapshots for sequential page reads and retries; completion, skipping, queue deletion, path relocation and retention tombstones clear them. Unfinished snapshots can remain until the queue receipt or local state is removed.
 - `observe/emissions.jsonl` — emitted page paths and content hashes, by session and channel
 - `commit-log.json` — a bounded commit-message cache, only in existing project state
 - `injected-feedback/`, `rechecks/`, `observe/usage-affinity.json` — explicit self-assessments and version-bound recheck evidence; never golden evaluation labels

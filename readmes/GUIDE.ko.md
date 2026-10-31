@@ -76,8 +76,18 @@ codex plugin add llmwiki@llmwiki
 
 transcript는 llmwiki가 아니라 에이전트의 파일입니다.
 
-- 각 에이전트의 일정대로 순환합니다(Claude Code 약 30일, Codex는 끝난 세션을 `.zst`로 압축). llmwiki는 사본을 만들지 않습니다.
+- 각 에이전트의 일정대로 순환합니다(Claude Code 약 30일, Codex는 끝난 세션을 `.zst`로 압축). llmwiki는 원본 파일을 보관하지 않습니다. 저장할 때는 아래 설명대로 필터링한 스냅샷을 캐시합니다.
 - 남길 세션은 사라지기 전에 `/wiki-save`로 마감합니다. transcript가 이미 없는 큐 행은 deep 패스가 정리합니다(`capture-prune`, 30일 가드).
+
+### 저장과 검색
+
+위키 지식의 생성·수정·삭제는 `/wiki-save`, `/wiki-deep` 또는 구체적인 기록 작업에 대한 승인처럼 명시적인 요청이 있을 때만 수행합니다. 자동 캡처·인덱싱·캐시는 위키 저작을 허가하지 않습니다. 결정 신호가 있는 8턴 이상 세션에는 저장 힌트를 한 번 전달할 수 있지만, 저장 여부는 사용자가 정합니다.
+
+`/wiki-save`는 아직 처리하지 않은 대화를 사용자·에이전트 발언 20개씩 읽습니다. 긴 발언을 자르거나 짧은 결론을 버리지 않습니다. CLI를 직접 쓸 때는 `llmwiki update-next <repo> <transcript> --page N`을 순서대로 호출하세요. `new_offset=withheld`는 남은 페이지가 있다는 뜻이며, 마지막 페이지에서만 `update-done`에 쓸 오프셋을 제공합니다. 도구 데이터·하네스 자동 문맥·인증정보 필터는 그대로 적용합니다.
+
+필터링한 스냅샷은 로컬 `capture.db`에 캐시하므로 같은 페이지를 다시 읽어도 내용이 같습니다. 이후 추가된 대화는 현재 스냅샷 처리가 끝난 다음 읽습니다. 완료·건너뛰기·큐 삭제·경로 이동·보관 만료 처리 시 스냅샷을 지웁니다. 미완료 스냅샷은 큐 기록을 정리하거나 로컬 상태를 삭제할 때까지 남을 수 있습니다.
+
+폐기·cold·만료·출처 변경·오류 보고 상태의 규칙은 시작 문맥에 연결된 규칙을 포함해 자동 주입에서 제외합니다. 저장된 페이지를 수정하거나 출처 변경만으로 주장이 틀렸다고 판단하지 않습니다. 원자료를 확인하고 재검증한 뒤 규칙을 다시 사용합니다.
 
 [Andrej Karpathy: LLM wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) · [Open Knowledge Format](https://github.com/GoogleCloudPlatform/open-knowledge-format)
 
@@ -136,7 +146,7 @@ v0.14.0부터 새 위키에 [Open Knowledge Format v0.2](https://github.com/Goog
 
 - `/wiki-save`·`/wiki-deep` 때:
     1. `lint`(결정적) — 구조: orphan·stale·dangling 페이지.
-    2. `review`(생성적) — 의미: 모순·낡은 주장·개념 누락. 마감 시에는 주기가 됐을 때만 실행(`--if-due`, 기본 7일, `LLMWIKI_REVIEW_INTERVAL_DAYS`)하고 최근·관련 페이지만 봅니다. deep 패스는 항상 실행합니다.
+    2. `review`(생성적) — 의미: 모순·낡은 주장·개념 누락. 일반 `/wiki-save`가 아닌 `/wiki-deep`에서 처리합니다. 직접 호출할 때는 `--if-due`를 쓸 수 있습니다(`LLMWIKI_REVIEW_INTERVAL_DAYS`, 기본 7일).
     3. `gaps` — 개념 누락과 후속 질문을 `0_review/gap-queue.md`에 모읍니다.
 - 갭은 누군가 그 주제로 작업하거나, deep 패스가 채우거나, `review`가 2회 연속 보고하지 않으면 닫힙니다.
 - 빈약한 근거로 페이지를 지어내지 않습니다.
@@ -361,13 +371,14 @@ cd ~/llmwiki
 | 무엇 | 위치 | 보존 |
 |---|---|---|
 | 캡처 큐(어느 저장소에서 언제 작업했는지 — 메타데이터만) | `<state>/capture.db` | `--purge-data`까지 |
+| 페이지별 저장 처리용 대화 스냅샷(필터링 적용) | `<state>/capture.db` | 큐 기록과 함께 정리 — 저장과 검색 참고 |
 | 데몬 로그(집계 수치만, 미등록 프로젝트 경로는 기록 안 함) | `<state>/daemon.log` | `--purge-data`까지 |
-| OpenCode transcript 내보내기(대화 본문 — llmwiki가 보관하는 유일한 본문) | `<state>/opencode-export/` | **30일 후 자동 삭제** |
+| OpenCode transcript 내보내기(대화 본문) | `<state>/opencode-export/` | **30일 후 자동 삭제** |
 | 프로젝트별 인덱스·캐시(재생성 가능) | `<state>/projects/<id>/` | 압축, 60일 미사용 시 삭제 |
 
 - `<state>`의 기본값은 `$XDG_DATA_HOME/llmwiki`입니다. 이전 설치의 `<clone>/.state`가 있으면 계속 쓰며, `llmwiki migrate-state`로 옮길 수 있습니다.
 - 상태 디렉터리와 그 안의 파일은 비공개 권한(`0700` / `0600`)으로 만듭니다.
-- Claude·Codex transcript는 하네스 저장소에서 그 자리로 읽을 뿐, 사본을 만들지 않습니다.
+- Claude·Codex 원본 파일은 하네스 저장소에서 읽습니다. 저장 중에는 필터링한 대화 스냅샷을 `<state>/capture.db`에 캐시하며, 위에서 설명한 큐 기록의 수명에 따라 삭제합니다.
 - 저장 위치 셋, 각자 주인 하나:
     - 캡처 큐 — 중앙, `<state>` 아래
     - 콘텐츠 — 각 저장소의 `docs/wiki/`(마크다운이 원본)

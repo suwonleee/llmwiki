@@ -68,6 +68,10 @@ llmwiki --version
 
 `llmwiki <command> --help`
 
+`/wiki-save` 保存本次会话的决定并更新交接信息。积压整理、主题整合与语义审查使用 `/wiki-deep`。只有明确请求时才创建、修改或删除 wiki 知识；保存提示不代表写入授权。
+
+自动钩子读取相关背景并维护本地状态。wiki 摘录可附带相关提交信息；已废弃、cold、过期或需要复核的规则不会自动注入。[保存流程与设置](GUIDE.zh.md#保存与检索)。
+
 ## wiki 格式：OKF v0.2
 
 从 v0.14.0 起，新 wiki 采用 [Open Knowledge Format v0.2](https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md)：带类型的 YAML 元数据、来源、相对 Markdown 链接、目录索引和日期日志，可在 llmwiki 之外阅读。现有 wiki 仅在你选择时转换。

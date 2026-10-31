@@ -55,22 +55,34 @@ codex plugin add llmwiki@llmwiki
 
 1. **捕获**（自动） — 后台守护进程把每个会话的 transcript 放入队列，与文件夹和终端无关。
 2. **更新**（`/wiki-save`） — 把队列中的新内容追加到项目的日志层：`2_milestone`、`3_decision`、`4_insight`。
-3. **整合**（`/wiki-save`、`/wiki-deep`） — 把日志合并为按概念划分的页面（`5_topic/`）。
+3. **整合**（`/wiki-deep`） — 把日志合并为按概念划分的页面（`5_topic/`），并更新 overview。
 4. **读取**（自动） — 会话开始时给出 L0 和页面指针；每次提问最多给出三个相关指针或摘录；修改受约束的文件之前先给出规则（Claude Code）。
 5. **测验**（`/wiki-quiz`） — 从 wiki 的决定中出间隔重复题，这一步是为人准备的。
-6. **自愈**（`/wiki-save`、`/wiki-deep`） — `lint` 检查结构，`review` 检查含义，`gaps` 跟踪缺失的内容。
+6. **自愈** — `/wiki-save` 通过 `lint` 检查结构；`/wiki-deep` 处理语义审查与缺口。未配置审查提供商时，当前会话可读取 `review-input`，再用 `review-import` 提交建议草案。
 
 分工：
 
-- **事实** — 由 AI 无人值守地写。
-- **判断**（方向、决定、矛盾） — 始终由人负责。
+- **事实与日常决定** — 在用户调用 wiki 命令后，由 AI 核实依据并记录。
+- **方向与未解决的矛盾** — 由人判断。
 - **你对自己决定的记忆** — 由 `/wiki-quiz` 保持。
 - 页面只从原始 transcript 生成，不从其他 wiki 页面再生成。
 
 transcript 属于智能体，而不属于 llmwiki：
 
-- 它们按各智能体自己的周期轮换（Claude Code 约 30 天；Codex 会把结束的会话压缩为 `.zst`）。llmwiki 不复制它们。
+- 它们按各智能体自己的周期轮换（Claude Code 约 30 天；Codex 会把结束的会话压缩为 `.zst`）。llmwiki 不归档原始文件；保存时会缓存下文说明的过滤后快照。
 - 值得保留的会话，请在过期前用 `/wiki-save` 收尾。transcript 已消失的队列行由深度整理清除（`capture-prune`，30 天保护）。
+
+### 保存与检索
+
+创建、修改或删除 wiki 知识需要明确请求，例如 `/wiki-save`、`/wiki-deep`，或批准具体的记录操作。自动捕获、索引和缓存不授权知识写入。出现决策信号且达到八轮的会话可能收到一次保存提示，是否保存仍由你决定。
+
+`/wiki-save` 每页读取二十条完整的用户或助手发言，不截断长发言，也不丢弃简短结论。直接使用 CLI 时，按顺序调用 `llmwiki update-next <repo> <transcript> --page N`。`new_offset=withheld` 表示还有后续页面；只有最后一页会返回供 `update-done` 使用的偏移量。工具数据、harness 自动上下文及认证信息仍会被过滤。
+
+过滤后的快照保存在本地 `capture.db`，重复读取同一页会得到相同内容。新增对话在当前快照处理完后读取。完成、跳过、删除队列记录、路径迁移或保留期清理会删除快照。未完成的快照可能一直保留到队列记录或本地状态被清除。
+
+已废弃、cold、过期、来源变更或被报告有误的规则不会自动注入，包括启动上下文中链接的规则。这不会修改已保存的页面，也不会仅因来源改变就判定规则错误；需读取原始资料并复核。
+
+可用 `LLMWIKI_TURN_COMMITS=off` 关闭提交检索，`LLMWIKI_TURN_ABSENT=off` 关闭未找到指定对象的提示，`LLMWIKI_PAGE_CACHE=off` 关闭解析缓存，`LLMWIKI_SAVE_NUDGE=off` 关闭保存提示。可选的 `injected` / `injected-feedback` 在明确收尾时记录绑定页面版本的评价；未知为中立，有误的内容通过 `recheck` 依据原始资料复核。
 
 [Andrej Karpathy: LLM wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) · [Open Knowledge Format](https://github.com/GoogleCloudPlatform/open-knowledge-format)
 
@@ -129,7 +141,7 @@ wiki 自己报告缺了什么，人只需补上判断。
 
 - 在 `/wiki-save`、`/wiki-deep` 时：
     1. `lint`（确定性） — 结构：孤立、过时和悬空的页面。
-    2. `review`（生成式） — 含义：矛盾、过时的说法、缺失的概念。收尾时只在到期时运行（`--if-due`，默认 7 天，`LLMWIKI_REVIEW_INTERVAL_DAYS`），且只看最近和相关的页面。深度整理总会运行它。
+    2. `review`（生成式） — 含义：矛盾、过时的说法、缺失的概念。由 `/wiki-deep` 处理，不在日常 `/wiki-save` 中运行。直接调用时可用 `--if-due`（`LLMWIKI_REVIEW_INTERVAL_DAYS`，默认 7 天）。
     3. `gaps` — 把缺失的概念和后续问题收集到 `0_review/gap-queue.md`。
 - 当有人处理了该主题、深度整理补上了它，或者 `review` 连续两次没有再报告它时，缺口就会关闭。
 - 不会依据薄弱的证据凭空生成页面。
@@ -354,13 +366,14 @@ cd ~/llmwiki
 | 什么 | 位置 | 保留 |
 |---|---|---|
 | 捕获队列（在哪些仓库、何时工作过 — 仅元数据） | `<state>/capture.db` | 直到 `--purge-data` |
+| 分页保存所用的过滤后对话快照 | `<state>/capture.db` | 随队列记录清除，见保存与检索 |
 | 守护进程日志（仅计数；从不记录未登记项目的路径） | `<state>/daemon.log` | 直到 `--purge-data` |
-| OpenCode transcript 导出（对话正文 — llmwiki 保存的唯一正文） | `<state>/opencode-export/` | **30 天后自动删除** |
+| OpenCode transcript 导出（对话正文） | `<state>/opencode-export/` | **30 天后自动删除** |
 | 各项目的索引和缓存（可重建） | `<state>/projects/<id>/` | 会压缩；闲置 60 天后删除 |
 
 - `<state>` 默认为 `$XDG_DATA_HOME/llmwiki`。旧安装留下的 `<clone>/.state` 会继续使用，可用 `llmwiki migrate-state` 迁移。
 - 状态目录及其中的文件以私有权限（`0700` / `0600`）创建。
-- Claude 和 Codex 的 transcript 直接从 harness 的存储中读取，llmwiki 不做副本。
+- Claude 和 Codex 的原始文件从 harness 存储中读取。保存期间的过滤后快照缓存于 `<state>/capture.db`，按上文说明的队列记录生命周期删除。
 - 三处存储，各有一个主人：
     - 捕获队列 — 集中存放在 `<state>` 下
     - 内容 — 每个仓库自己的 `docs/wiki/`（Markdown 是唯一来源）

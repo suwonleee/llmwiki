@@ -76,8 +76,18 @@ require raw evidence to resolve. `llmwiki status <repo> --details` expands folde
 
 Transcripts belong to the agent, not to llmwiki:
 
-- They rotate on each agent's schedule (Claude Code keeps about 30 days; Codex compresses finished sessions to `.zst`). llmwiki does not copy them.
+- They rotate on each agent's schedule (Claude Code keeps about 30 days; Codex compresses finished sessions to `.zst`). llmwiki does not archive the original files; saving caches a screened snapshot as described below.
 - Close out sessions worth keeping with `/wiki-save` before they age out. The deep pass prunes queue rows whose transcript is gone (`capture-prune`, 30-day guard).
+
+### Saving and retrieval
+
+Wiki knowledge is created, changed or deleted only after an explicit request such as `/wiki-save`, `/wiki-deep`, or approval of a specific file-back. Automatic capture, indexing and caching do not authorize wiki authoring. A session with decision signals may receive one save hint after eight turns; the choice to save stays yours.
+
+`/wiki-save` reads the unprocessed conversation in pages of 20 whole user or assistant utterances, preserving long statements and short conclusions. When using the CLI directly, follow `llmwiki update-next <repo> <transcript> --page N` in order. `new_offset=withheld` means more pages remain; only the final page supplies the offset for `update-done`. Tool payloads, harness-generated context and credentials remain filtered.
+
+The screened snapshot is cached in local `capture.db` so page retries stay consistent. New transcript growth is read after that snapshot is closed. Completion, skipping, queue deletion, path relocation and retention tombstones clear the snapshot; an unfinished snapshot can remain until its queue receipt is cleared or local state is removed.
+
+Retired, cold, stale, source-changed or reported-wrong rules are withheld from automatic rule injection, including linked rules in startup context. This does not edit the saved pages or prove that a changed source makes a rule false. Inspect the source and recheck the claim before restoring it.
 
 [Andrej Karpathy: LLM wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) · [Open Knowledge Format](https://github.com/GoogleCloudPlatform/open-knowledge-format)
 
@@ -139,7 +149,7 @@ The wiki reports what is missing. A person supplies the judgment.
 
 - On `/wiki-save` and `/wiki-deep`:
     1. `lint` (deterministic) — structure: orphan, stale and dangling pages.
-    2. `review` (generative) — meaning: contradictions, stale claims, missing concepts. On close-out it runs only when due (`--if-due`, every 7 days by default, `LLMWIKI_REVIEW_INTERVAL_DAYS`) and only on recent and related pages. The deep pass always runs it.
+    2. `review` (generative) — meaning: contradictions, stale claims, missing concepts. This belongs to `/wiki-deep`, not the routine `/wiki-save` pass. Direct callers can use `--if-due` (`LLMWIKI_REVIEW_INTERVAL_DAYS`, default 7 days).
     3. `gaps` — collects the missing concepts and follow-up questions into `0_review/gap-queue.md`.
 - A gap closes when someone works on that topic, when the deep pass fills it, or when `review` stops reporting it twice in a row.
 - Pages are never generated from thin evidence.
@@ -364,13 +374,14 @@ cd ~/llmwiki
 | What | Where | Kept |
 |---|---|---|
 | Capture queue (which repositories you worked in, and when — metadata only) | `<state>/capture.db` | until `--purge-data` |
+| Screened transcript snapshots for paged close-out | `<state>/capture.db` | cleared with the queue receipt; see Saving and retrieval |
 | Daemon log (counts only; never paths of unenrolled projects) | `<state>/daemon.log` | until `--purge-data` |
-| OpenCode transcript exports (conversation text — the only bodies llmwiki stores) | `<state>/opencode-export/` | **deleted after 30 days** |
+| OpenCode transcript exports (conversation text) | `<state>/opencode-export/` | **deleted after 30 days** |
 | Per-project index and caches (rebuildable) | `<state>/projects/<id>/` | compacted; dropped after 60 idle days |
 
 - `<state>` defaults to `$XDG_DATA_HOME/llmwiki`. An existing `<clone>/.state` from an older install keeps being used; `llmwiki migrate-state` moves it.
 - The state directory and its files are created private (`0700` / `0600`).
-- Claude and Codex transcripts are read in place from the harness's store. llmwiki makes no copy.
+- Claude and Codex transcript files are read in place. Saving caches screened conversation snapshots in `<state>/capture.db`; these are cleared with their queue receipts as described above.
 - Three homes, one owner each:
     - capture queue — central, under `<state>`
     - content — each repo's own `docs/wiki/` (Markdown is the source of truth)

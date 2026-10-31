@@ -1,6 +1,6 @@
 # llmwiki privacy policy
 
-Effective date: October 19, 2026
+Effective date: October 31, 2026
 
 llmwiki is a local-first, open-source project wiki. It has no hosted service, account system,
 telemetry, advertising, or analytics. The plugin makes no network requests.
@@ -16,7 +16,8 @@ telemetry, advertising, or analytics. The plugin makes no network requests.
 - The incremental, task-relevant portion of session transcripts only when you invoke `wiki-save`
   or `wiki-deep`. Automatic hooks inspect transcript modification times, not transcript content.
   Transcript material is credential-screened before it is printed back into model context, and
-  secret-only fragments are omitted.
+  secret-only fragments are omitted. Screened user/assistant utterances are cached in local
+  `capture.db` as a snapshot for sequential reading and consistent retries.
 
 llmwiki does not request payment data, health data, government identifiers, credentials, or
 authentication secrets. If credential-shaped material already exists in a local transcript, the
@@ -41,12 +42,17 @@ Wiki Markdown remains in your repository until you edit or delete it. Derived st
 platform state directory, normally `~/.local/share/llmwiki`, until you delete it. llmwiki does not
 retain a server-side copy because it operates no server.
 
+Transcript snapshots are cleared on completion, skipping, queue deletion, path relocation, or
+retention tombstones. An unfinished snapshot can remain until its queue receipt is cleared or
+local state is removed. OpenCode transcript exports are separately deleted after 30 days.
+
 ## Your controls
 
 You choose which repositories to enroll, when transcript content may be read by invoking a save or
 deep-pass skill, whether wiki Markdown is committed, and when to disable or uninstall llmwiki. Run
-`llmwiki disable <repo>` to revoke enrollment. Uninstalling the plugin leaves your Markdown intact;
-delete the llmwiki state directory if you also want to remove derived local state.
+`llmwiki disable <repo>` to revoke enrollment. Wiki knowledge is created, changed or deleted only
+at your explicit request; a save hint is not authorization. Uninstalling the plugin leaves your
+Markdown intact; delete the llmwiki state directory if you also want to remove derived local state.
 
 Use `LLMWIKI_TURN_COMMITS=off`, `LLMWIKI_TURN_ABSENT=off`, `LLMWIKI_PAGE_CACHE=off`, or
 `LLMWIKI_SAVE_NUDGE=off` to disable the corresponding retrieval channel, parsing cache, or save hint.

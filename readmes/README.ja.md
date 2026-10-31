@@ -68,6 +68,10 @@ llmwiki --version
 
 `llmwiki <command> --help`
 
+`/wiki-save` は今回の決定と引き継ぎ情報を保存します。バックログ・概念の統合・意味のレビューには `/wiki-deep` を使います。wikiの知識を作成・変更・削除するのは明示的な依頼があるときだけです。保存の提案は書き込みの許可ではありません。
+
+自動フックは関連情報を読み、ローカル状態を管理します。抜粋には関連コミットのメッセージも添えられます。廃止・cold・期限切れ・再確認が必要なルールは自動注入から除外します。[保存の流れと設定](GUIDE.ja.md#保存と検索)。
+
 ## wikiの形式: OKF v0.2
 
 v0.14.0から新しいwikiに [Open Knowledge Format v0.2](https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md) を採用しました。型付きYAMLメタデータ、出典、相対Markdownリンク、フォルダ索引、日付別ログにより、llmwikiの外でも読めます。既存wikiは利用者が選んだときだけ変換します。
