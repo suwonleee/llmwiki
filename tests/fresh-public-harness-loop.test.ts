@@ -25,6 +25,24 @@ function text(result: ReturnType<typeof Bun.spawnSync>): string {
   return (result.stdout?.toString() ?? "") + (result.stderr?.toString() ?? "");
 }
 
+function readAllPages(s: Scenario, transcript: string): string {
+  const readPage = (page: number) => {
+    const result = s.run([process.execPath, join(s.clone, "src", "cli.ts"),
+      "update-next", s.repo, transcript, "--page", String(page)]);
+    expect(result.exitCode, text(result)).toBe(0);
+    return text(result);
+  };
+  let output = readPage(1);
+  const pages = Number(output.match(/page=1\/(\d+)/)?.[1]);
+  expect(pages).toBeGreaterThan(0);
+  for (let page = 2; page <= pages; page++) {
+    expect(output).not.toMatch(/new_offset=\d+/);
+    output += readPage(page);
+  }
+  expect(output).toMatch(/new_offset=\d+/);
+  return output;
+}
+
 function prepare(harness: Harness): Scenario {
   const scratch = mkdtempSync(join(tmpdir(), `llmwiki-fresh-${harness}-`));
   const remote = join(scratch, "public.git");
@@ -189,8 +207,8 @@ describe("fresh public clone across non-Claude harnesses", () => {
     expect(text(swept)).toContain("enqueued=1");
     const selected = s.run([process.execPath, join(s.clone, "src", "cli.ts"), "save-current", s.repo, "--session", session]);
     expect(text(selected)).toContain(transcript);
-    const next = s.run([process.execPath, join(s.clone, "src", "cli.ts"), "update-next", s.repo, transcript]);
-    expect(text(next)).toContain("cobalt stays canonical");
+    const next = readAllPages(s, transcript);
+    expect(next).toContain("cobalt stays canonical");
     const verified = s.run([process.execPath, join(s.clone, "src", "cli.ts"), "verify", s.repo, "--harness", "codex"]);
     expect(verified.exitCode, text(verified)).toBe(0);
     expect(text(verified)).toContain("READY: automatic work-memory read and capture mechanics are active");
@@ -245,8 +263,8 @@ describe("fresh public clone across non-Claude harnesses", () => {
     expect(selectedText).toContain(`current session ${session.slice(0, 8)}`);
     const transcript = selectedText.match(/(?:^|\s)(\/[^\n]*\.jsonl)(?:\s|$)/)?.[1];
     expect(transcript).toBeTruthy();
-    const next = s.run([process.execPath, join(s.clone, "src", "cli.ts"), "update-next", s.repo, transcript!]);
-    expect(text(next)).toContain("cobalt stays canonical");
+    const next = readAllPages(s, transcript!);
+    expect(next).toContain("cobalt stays canonical");
     const verified = s.run([process.execPath, join(s.clone, "src", "cli.ts"), "verify", s.repo, "--harness", "opencode"]);
     expect(verified.exitCode, text(verified)).toBe(0);
     expect(text(verified)).toContain("READY: automatic work-memory read and capture mechanics are active");

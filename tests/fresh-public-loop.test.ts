@@ -209,7 +209,16 @@ function prepareCapturedReleaseScenario(): Scenario {
     const selected = mustRun([process.execPath, installedCli, "save-current", repo, "--session", sessionId]);
     expect(selected).toContain(transcript);
     expect(selected).toContain("current session public-c");
-    const increment = mustRun([process.execPath, installedCli, "update-next", repo, transcript]);
+    const readPage = (page: number) => mustRun([
+      process.execPath, installedCli, "update-next", repo, transcript, "--page", String(page),
+    ]);
+    let increment = readPage(1);
+    const pages = Number(increment.match(/page=1\/(\d+)/)?.[1]);
+    expect(pages).toBeGreaterThan(0);
+    for (let page = 2; page <= pages; page++) {
+      expect(increment).not.toMatch(/new_offset=\d+/);
+      increment += readPage(page);
+    }
     expect(increment).toContain(PUBLIC_DECISION);
     expect(increment).toContain(`session=${sessionId}`);
     const offset = increment.match(/new_offset=(\d+)/)?.[1];
