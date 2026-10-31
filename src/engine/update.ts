@@ -7,6 +7,7 @@ import * as capture from "./capture.ts";
 import { today as todayLocal } from "./today.ts";
 import { getConfig, logDirs, pickLangValue, resolveWikiLang, type WikiConfig } from "./config.ts";
 import { render } from "./extract.ts";
+import { readUpdatePage, clearUpdatePages, renderUpdatePages, type PageInfo } from "./update-pages.ts";
 import { isSubagentTranscript, sourceForKind, sourceForPath } from "./source.ts";
 import { WikiIndex } from "./db.ts";
 import { sameRepository } from "./enrollment.ts";
@@ -48,7 +49,7 @@ export function pending(ws: string): capture.CaptureRow[] {
   return capture.pending(resolve(ws));
 }
 
-export interface NextIncrement {
+export interface NextIncrement extends PageInfo {
   rendered: string;
   newOffset: number;
   cwd: string | null;
@@ -94,33 +95,35 @@ export function renderRouteLines(ws: string, touched: Record<string, number> | u
   return lines;
 }
 
-export function nextIncrement(ws: string, transcriptPath: string): NextIncrement {
+export function nextIncrement(ws: string, transcriptPath: string, page = 1): NextIncrement {
   // Another home's spelling of a queued transcript continues from the queued row's watermark.
   transcriptPath = capture.canonicalQueuePath(transcriptPath, ws);
   const offset = capture.getOffset(transcriptPath);
   // Capture-time source_kind is the queue contract. This keeps update-next harness-neutral
   // even after a transcript moves or the user's active harness profile changes.
   const source = sourceForKind(capture.getSourceKind(transcriptPath));
-  const inc = source.parse(transcriptPath, offset);
-  inc.users = inc.users.flatMap((turn) => {
-    const text = screenTranscriptMaterial(turn.text);
-    return text === null ? [] : [{ ...turn, text }];
+  return readUpdatePage(transcriptPath, offset, page, () => {
+    const inc = source.parse(transcriptPath, offset, { cap: Infinity, minChars: 0 });
+    inc.users = inc.users.flatMap((turn) => {
+      const text = screenTranscriptMaterial(turn.text);
+      return text === null ? [] : [{ ...turn, text }];
+    });
+    inc.assistants = inc.assistants.flatMap((turn) => {
+      const text = screenTranscriptMaterial(turn.text);
+      return text === null ? [] : [{ ...turn, text }];
+    });
+    new WikiIndex(ws).registerTranscript(transcriptPath, inc.sessionId);
+    return {
+      rendered: render(inc),
+      pageBodies: renderUpdatePages(inc),
+      newOffset: inc.newOffset,
+      cwd: inc.cwd,
+      sessionId: inc.sessionId,
+      nUsers: inc.users.length,
+      nAssistants: inc.assistants.length,
+      touched: inc.touched ?? {},
+    };
   });
-  inc.assistants = inc.assistants.flatMap((turn) => {
-    const text = screenTranscriptMaterial(turn.text);
-    return text === null ? [] : [{ ...turn, text }];
-  });
-  new WikiIndex(ws).registerTranscript(transcriptPath, inc.sessionId);
-  capture.recordIssuedOffset(transcriptPath, inc.newOffset);
-  return {
-    rendered: render(inc),
-    newOffset: inc.newOffset,
-    cwd: inc.cwd,
-    sessionId: inc.sessionId,
-    nUsers: inc.users.length,
-    nAssistants: inc.assistants.length,
-    touched: inc.touched ?? {},
-  };
 }
 
 /**
@@ -162,6 +165,7 @@ export function markUpdated(ws: string, transcriptPath: string, newOffset: numbe
   capture.mark(transcriptPath, newOffset, skipped ? "skipped" : "distilled");
   // An issuance proves one extract; once spent it must not vouch for a later close-out.
   capture.clearIssuedOffset(transcriptPath);
+  clearUpdatePages(transcriptPath);
 }
 
 export function ensureSkeleton(ws: string, cfg: WikiConfig = getConfig(resolve(ws))): void {

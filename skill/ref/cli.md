@@ -3,7 +3,7 @@
 Reference for the commands `/wiki-save` and `/wiki-deep` run. `llmwiki` here means the engine invocation your skill resolved.
 
 - `llmwiki update-status <repo>` — list unprocessed transcripts (only those with tail after the watermark).
-- `llmwiki update-next <repo> <transcript>` — extract **only the unprocessed part** (incremental, cheap). First line: `cwd/session/new_offset`. It also registers the transcript it processes as a citable source.
+- `llmwiki update-next <repo> <transcript> [--page N]` — read the unprocessed user/assistant text in pages of 20 whole utterances, with no character limit and without the old per-turn 700-character cap or short-conclusion filter. Long utterances are never split across pages. The screened snapshot is cached locally; subsequent pages do not reparse the transcript. First line: `cwd/session/page/new_offset/end_offset`. Follow the printed continuation in order; page retries are allowed, jumping ahead is refused. `new_offset=withheld` cannot close a filed session; only the final page issues the completion offset. New transcript growth is read after the snapshot is closed. Tool payloads, harness-generated context and secrets retain the existing filters. It also registers the transcript as a citable source.
 - `llmwiki update-done <repo> <transcript> <offset>` — advance the watermark (processed). `--skipped` for noise.
 - `llmwiki consolidate <repo>` — plain = dry-run: surface this session's topic candidates. `--commit` runs the gated unattended merge (strong-model write → independent verify → grounding → lint); a warm close-out uses the dry-run, then authors/merges the pages itself.
 - `llmwiki topics <repo>` — deterministic topic view (pages clustered by shared tag/citation; no LLM, regenerable).

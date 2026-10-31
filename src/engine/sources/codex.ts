@@ -19,7 +19,7 @@ import { homedir } from "node:os";
 import { join, relative } from "node:path";
 import type { DiscoveredRoute, DiscoveredSession, ParseOpts, TranscriptSource } from "../source.ts";
 import { countLines, discoverViaRoutes, scanIdentity, type IdentitySpec } from "./routing.ts";
-import { readTail, substantiveFloor, type Increment, type Turn } from "../extract.ts";
+import { cappedTurn, readTail, substantiveFloor, type Increment, type Turn } from "../extract.ts";
 import { canonicalWorktree } from "../enrollment.ts";
 import { persistedCodexHome } from "../harness-locate.ts";
 import { openReadonlyDatabase } from "../sqlite-open.ts";
@@ -702,14 +702,14 @@ export const codexSource: TranscriptSource = {
         // Codex persists repository instructions as a user-role context message. They are
         // harness input, not a human decision to file or quote in the project wiki.
         if (t.startsWith("# AGENTS.md instructions") && t.includes("<INSTRUCTIONS>")) continue;
-        users.push({ ts, role: "user", text: t.slice(0, cap) });
+        users.push(cappedTurn(ts, "user", t, cap));
       } else if (f.role === "assistant") {
         // Since 0.15x every assistant message carries a phase. `final_answer` closes the turn, so
         // it gets the Claude adapter's script-aware floor (a short Korean conclusion is still the
         // conclusion). `commentary` is in-turn narration — "1/4 진행: …" — and keeps the flat
         // floor; the long ones carry real findings (measured: 96 of 851 clear 180 chars).
         const floor = f.phase === "final_answer" ? substantiveFloor(t, minChars) : minChars;
-        if (t.length >= floor) assistants.push({ ts, role: "assistant", text: t.slice(0, cap) });
+        if (t.length >= floor) assistants.push(cappedTurn(ts, "assistant", t, cap));
       }
     }
     return { users, assistants, newOffset, cwd, sessionId };

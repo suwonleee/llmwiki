@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { codexSource } from "../src/engine/sources/codex.ts";
+import { render } from "../src/engine/extract.ts";
 import { sources, sourceForKind, discoverableSources } from "../src/engine/source.ts";
 import { zstdCompressFixture } from "./support/zstd-fixture.ts";
 
@@ -33,6 +34,14 @@ describe("codex parse", () => {
   let dir: string;
   beforeEach(() => (dir = mkdtempSync(join(tmpdir(), "llmwiki-cx-"))));
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  test("long Codex messages expose truncation without altering quoted text", () => {
+    const path = join(dir, "rollout.jsonl");
+    writeJsonl(path, [{ type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "결".repeat(701) }] } }]);
+    const inc = codexSource.parse(path, 0);
+    expect(inc.users[0]!.text).toBe("결".repeat(700));
+    expect(render(inc)).toContain("[TRUNCATED — consult the original transcript]");
+  });
 
   test("nested response_item/payload shape: roles, cwd, session, filters", () => {
     const records = [

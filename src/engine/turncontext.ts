@@ -45,6 +45,7 @@ import { adjustedScore, loadAffinity, type AffinityFile } from "./affinity.ts";
 import { parseFrontmatter } from "./frontmatter.ts";
 import { isRetired, splitFrontmatter } from "./okf.ts";
 import { readRepoFile } from "./repo-write.ts";
+import { canInjectRule } from "./knowledge-policy.ts";
 
 const MAX_PAGES = 3;
 // Terms shown as a pointer's reason. Three is the point where the reason still reads as a reason
@@ -744,7 +745,7 @@ function wikiTurnContext(
       return shown.length ? `  (${koRepo ? "제목" : "titled"}: ${shown.join("·")})` : "";
     };
     const pointer = ([rel, e]: (typeof pages)[number]) =>
-      `  • ${e.title}${currencyMark({ deprecated: false, stale: e.page.stale, sourceChanged: e.page.sourceChanged, reportedWrong: e.page.reportedWrong })}  →  ${rel}${why(e)}`;
+      `  • ${e.title}${e.page.cold ? " (cold)" : ""}${currencyMark({ deprecated: false, stale: e.page.stale, sourceChanged: e.page.sourceChanged, reportedWrong: e.page.reportedWrong })}  →  ${rel}${why(e)}`;
     if (!excerptEnabled()) return [head, ...pages.map(pointer)].join("\n");
 
     // Excerpts share what the header and pointer lines leave of TURN_MAX_CHARS, in rank order: each
@@ -761,10 +762,12 @@ function wikiTurnContext(
     pages.forEach((p, i) => {
       const [rel, e] = p;
       L.push(pointer(p));
+      if (e.page.cold) return; // cold pages remain discoverable, but never auto-inject claims or rules
       // A source change does not prove this page false, and silencing it hid nearly every page of
       // a code-citing wiki. Its claims still come through, behind a recheck warning; a declared
-      // rule does not, because a rule is injected as an instruction to follow.
-      if ((e.page.sourceChanged || e.page.reportedWrong) && e.rule) return;
+      // rule does not, because a rule is injected as an instruction to follow. Expired rules
+      // likewise stay discoverable but are withheld until reviewed.
+      if (e.rule && !canInjectRule(e.page)) return;
       const warn = e.page.reportedWrong
         ? (koRepo ? "⚠ 이전 세션이 틀림으로 보고함 — 원자료 재확인 전 현재 지침으로 사용하지 말 것" : "⚠ reported wrong by a prior session — recheck raw evidence before using as current guidance")
         : e.page.sourceChanged ? SOURCE_CHANGED_WARN[koRepo ? "ko" : "en"] : null;

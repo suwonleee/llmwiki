@@ -552,7 +552,7 @@ export function renderRuleCategories(lang: "ko" | "en", cfg: WikiConfig = getCon
 
 /**
  * The cold-start's authoring rule, compressed to what a session must know BEFORE it authors:
- * don't write mid-session, close with the save command, and where the full rules live.
+ * write only at the user's explicit request, and where the full rules live.
  *
  * The long form (categories · human queue · grounding · frontmatter) is not dropped — it is
  * carried by the /wiki-save skill at the moment authoring actually happens, and by
@@ -563,8 +563,8 @@ export function renderRuleCategories(lang: "ko" | "en", cfg: WikiConfig = getCon
 export function renderRuleAuthoringBrief(lang: "ko" | "en", cfg: WikiConfig = getConfig()): string {
   const q = cfg.queueDir;
   return lang === "ko"
-    ? `2) 저작은 마감에서 — 작업 중에는 위키 페이지를 만들거나 고치지 않는다(예외: 사람이 '지금 적어두라'고 하거나 /wiki-* 를 부른 경우). 실질 작업이 있었으면 /wiki-save 로 닫고, 주기 딥패스는 /wiki-deep. 카테고리·${q}(사람 판단)·근거·frontmatter 규칙은 그 스킬이 싣는다(페이지는 OKF: \`type:\`·상대 마크다운 링크) — 스킬이 없으면 \`llmwiki conventions\`.`
-    : `2) Authoring happens at close-out — do NOT create or edit wiki pages mid-session (exception: the human says to record now, or calls any /wiki-* command). If there was real work, close with /wiki-save; the periodic deep pass is /wiki-deep. The category · ${q} (human judgment) · grounding · frontmatter rules ride with that skill (pages are OKF: \`type:\`, relative markdown links) — without a skill layer, \`llmwiki conventions\`.`;
+    ? `2) 위키 지식 저작은 사용자가 명시적으로 요청한 경우에만 수행한다: /wiki-save, /wiki-deep 또는 동등한 명시적 저장 요청. 요청 전에는 위키 지식을 만들거나 수정하거나 삭제하지 않는다. 제안만으로는 허가되지 않는다. 카테고리·${q}(사람 판단)·근거·frontmatter 규칙은 해당 스킬 또는 \`llmwiki conventions\`를 따른다.`
+    : `2) Author wiki knowledge only when the user explicitly requests /wiki-save, /wiki-deep, or an equivalent explicit save. Do not create, edit, or delete wiki knowledge before that request. A suggestion is not authorization. Follow the skill or \`llmwiki conventions\` for categories, ${q} (human judgment), grounding and frontmatter.`;
 }
 
 export function renderRuleHumanQueue(lang: "ko" | "en", cfg: WikiConfig = getConfig()): string {

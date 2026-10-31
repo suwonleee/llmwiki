@@ -448,9 +448,12 @@ function cmdUpdateNext(p: Parsed) {
   const ws = p.positionals[0] ?? die("update-next <workspace> <transcript> required");
   const transcript = p.positionals[1] ?? die("update-next <workspace> <transcript> required");
   update.ensureSkeleton(ws);
-  const inc = update.nextIncrement(ws, transcript);
+  const pageFlag = p.flags["--page"];
+  const page = pageFlag === undefined ? 1 : Number(pageFlag);
+  if (typeof pageFlag === "boolean" || !Number.isSafeInteger(page) || page < 1) die("--page must be a positive integer");
+  const inc = update.nextIncrement(ws, transcript, page);
   console.log(
-    `# cwd=${inc.cwd} session=${inc.sessionId} new_offset=${inc.newOffset} ` +
+    `# cwd=${inc.cwd} session=${inc.sessionId} new_offset=${inc.complete ? inc.newOffset : "withheld"} end_offset=${inc.newOffset} page=${inc.page}/${inc.pages} ` +
       `users=${inc.nUsers} assistants=${inc.nAssistants}`,
   );
   // Route check — `cwd=` above is the bucket key and matches this queue by construction; these
@@ -460,7 +463,7 @@ function cmdUpdateNext(p: Parsed) {
   // summary) as draft material — the condense pass must still ground claims in the raw
   // extract below (harness summary = material, wiki = record of record).
   try {
-    const summary = sourceForPath(transcript).summaryFor?.(transcript);
+    const summary = inc.page === 1 ? sourceForPath(transcript).summaryFor?.(transcript) : null;
     if (summary) {
       const screened = update.screenTranscriptMaterial(summary);
       if (screened !== null) {
@@ -475,6 +478,10 @@ function cmdUpdateNext(p: Parsed) {
     /* opportunistic — never break update-next */
   }
   console.log(inc.rendered);
+  if (inc.page < inc.pages) {
+    const quote = (value: string) => "\'" + value.replaceAll("\'", "\'\\\'\'") + "\'";
+    console.log(`\n# next_page=${inc.page + 1}; read before update-done:\nllmwiki update-next ${quote(ws)} ${quote(transcript)} --page ${inc.page + 1}`);
+  }
 }
 
 function cmdFreshness(p: Parsed) {

@@ -12,6 +12,12 @@ export interface Turn {
   ts: string;
   role: string;
   text: string;
+  /** The displayed extract omits the rest of this turn; text remains a verbatim prefix. */
+  truncated?: boolean;
+}
+
+export function cappedTurn(ts: string, role: string, text: string, cap: number): Turn {
+  return { ts, role, text: text.slice(0, cap), ...(text.length > cap ? { truncated: true } : {}) };
 }
 
 export interface Increment {
@@ -150,10 +156,10 @@ export function extractIncrement(
 
     if (typ === "user") {
       if (t.startsWith("<") || t.slice(0, 40).includes("system-reminder")) continue;
-      users.push({ ts, role: "user", text: t.slice(0, cap) });
+      users.push(cappedTurn(ts, "user", t, cap));
     } else if (typ === "assistant") {
       if (t.length >= substantiveFloor(t, minChars)) {
-        assistants.push({ ts, role: "assistant", text: t.slice(0, cap) });
+        assistants.push(cappedTurn(ts, "assistant", t, cap));
       }
     }
   }
@@ -165,8 +171,8 @@ export function render(inc: Increment): string {
   // English labels: this rendered extract is embedded in the (English) WRITE prompt and shown
   // by `update-next`; keeping it language-neutral matches the prompts-stay-English policy.
   const lines = [`=== user utterances (instructions): ${inc.users.length} ===`];
-  for (const t of inc.users) lines.push(`[${t.ts}] ${t.text}`);
+  for (const t of inc.users) lines.push(`[${t.ts}] ${t.text}${t.truncated ? " [TRUNCATED — consult the original transcript]" : ""}`);
   lines.push(`\n=== assistant substantive conclusions: ${inc.assistants.length} ===`);
-  for (const t of inc.assistants) lines.push(`\n[${t.ts}] ${t.text}`);
+  for (const t of inc.assistants) lines.push(`\n[${t.ts}] ${t.text}${t.truncated ? " [TRUNCATED — consult the original transcript]" : ""}`);
   return lines.join("\n");
 }

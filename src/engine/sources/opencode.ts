@@ -34,7 +34,7 @@ import type {
   TranscriptSource,
 } from "../source.ts";
 import { discoverViaRoutes } from "./routing.ts";
-import { readTail, type Increment, type Turn } from "../extract.ts";
+import { cappedTurn, readTail, type Increment, type Turn } from "../extract.ts";
 import { canonicalWorktree, isEnrolledFresh } from "../enrollment.ts";
 import * as capture from "../capture.ts";
 import {
@@ -1289,9 +1289,9 @@ export const opencodeSource: TranscriptSource = {
         // harness input, like Claude's <command-…> rows and Codex's AGENTS.md message, not words
         // a human wrote. It would otherwise be filed and quoted as the session's instruction.
         if (t.startsWith("<!-- llmwiki-opencode-managed ")) continue;
-        users.push({ ts, role: "user", text: t.slice(0, cap) });
+        users.push(cappedTurn(ts, "user", t, cap));
       } else if (o.role === "assistant" && t.length >= minChars)
-        assistants.push({ ts, role: "assistant", text: t.slice(0, cap) });
+        assistants.push(cappedTurn(ts, "assistant", t, cap));
     }
     return { users, assistants, newOffset, cwd: meta?.directory ?? null, sessionId: meta?.sessionID ?? null };
   },

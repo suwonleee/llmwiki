@@ -57,7 +57,7 @@ export const COMMANDS = [
   { name: "reflection-receipt", group: "Capture and close out", usage: "reflection-receipt <workspace> --source FILE", summary: "Record exact accepted page and transcript coverage for safe reconciliation." },
   { name: "work-feedback", group: "Capture and close out", usage: "work-feedback <workspace> --source FILE | --check", summary: "Record up to two evidenced silver cases per session, or replay retrieval checks." },
   { name: "related", group: "Capture and close out", usage: "related <workspace> <transcript>", summary: "Find same-topic pending sessions as optional material." },
-  { name: "update-next", group: "Capture and close out", usage: "update-next <workspace> <transcript>", summary: "Extract the next screened transcript increment." },
+  { name: "update-next", group: "Capture and close out", usage: "update-next <workspace> <transcript> [--page N]", summary: "Read screened transcript pages; issue completion only after the final page." },
   { name: "update-done", group: "Capture and close out", usage: "update-done <workspace> <transcript> <offset> [--skipped]", summary: "Advance a transcript watermark after close-out." },
   { name: "update-enqueue", group: "Capture and close out", usage: "update-enqueue <workspace> <transcript> [--session ID]", summary: "Add a transcript to the close-out queue." },
   { name: "register-transcript", group: "Capture and close out", usage: "register-transcript <workspace> [transcript] [--session ID]", summary: "Register transcript files as citable provenance." },

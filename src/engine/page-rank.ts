@@ -54,6 +54,7 @@ export type WikiPage = {
   readonly trigger: string; // lower-cased x-llmwiki rule · recall phrases, plus a despaced copy
   readonly rule: string; // the x-llmwiki rule line as written (whitespace collapsed), or ""
   readonly retired: boolean; // deprecated / superseded / has a successor (okf.ts isRetired)
+  readonly cold?: boolean; // metadata is discoverable, but automatic injection stays pointer-only
   readonly stale: boolean; // OKF stale_after has passed
   readonly sourceChanged?: boolean; // indexed cited/linked source changed; needs verification, not proven false
   readonly reportedWrong?: boolean; // explicit self-assessment; awaits grounded recheck
@@ -115,7 +116,7 @@ function parseWikiPages(root: string, paths: readonly string[]): ParsedWikiPage[
       tags: tags ? despaced(tags) : "",
       status: String(fm.status ?? ""),
       identity: despaced(id), trigger: trig ? despaced(trig) : "", rule,
-      retired: isRetired(fm),
+      retired: isRetired(fm), cold,
       ...(typeof fm.stale_after === "string" ? { staleAfter: fm.stale_after } : {}),
       snippetBody, body: snippetBody.toLowerCase(),
     });

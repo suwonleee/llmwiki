@@ -52,6 +52,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { LangCatalog } from "./config.ts";
 import { readRepoDir, readRepoFile, repoDirExists } from "./repo-write.ts";
+import { canInjectRule } from "./knowledge-policy.ts";
 
 export const EDIT_RULE_KEY = "x-llmwiki";
 /** One imperative line. Longer is a paragraph, which is a page's job, not an edit-time reminder's. */
@@ -61,9 +62,8 @@ export const MAX_RULES_PER_EDIT = 3;
 /** Whole injected block, header included. */
 export const MAX_EDIT_RULES_CHARS = 1200;
 
-// 2: retirement widened to every okfStatus spelling and a bare `superseded_by` (okf.ts isRetired);
-// the bump drops caches built under the narrower test.
-const CACHE_VERSION = 2;
+// 3: retain expiry for time-aware cache hits and exclude cold declarations at parse time.
+const CACHE_VERSION = 3;
 const CACHE_MAX_BYTES = 1024 * 1024;
 
 // The file-editing tools whose `tool_input` names the target path, plus Bash (whose command is
@@ -78,6 +78,7 @@ export interface EditRule {
   readonly page: string; // repo-relative, docs/wiki/…
   readonly rule: string;
   readonly globs: readonly string[];
+  readonly staleAfter?: string;
 }
 
 /** `LLMWIKI_EDIT_RULES=gate|advise|off`; anything else (including unset) is the default, gate. */
@@ -336,9 +337,9 @@ async function parseRules(root: string, pages: readonly string[]): Promise<EditR
     const { block } = splitFrontmatter(text);
     if (block === null || !block.includes(EDIT_RULE_KEY)) continue;
     const { data } = parseYamlBlock(block);
-    if (isRetired(data)) continue; // retired knowledge is never pushed
+    if (!canInjectRule({ retired: isRetired(data), cold: data.tier === "cold" })) continue;
     const rule = ruleOf(`docs/wiki/${rel}`, data);
-    if (rule) out.push(rule);
+    if (rule) out.push({ ...rule, ...(typeof data.stale_after === "string" ? { staleAfter: data.stale_after } : {}) });
   }
   // Newest decision first: dated filenames sort by date, and a later rule is the likelier one.
   return out.sort((a, b) => (a.page < b.page ? 1 : a.page > b.page ? -1 : 0));
@@ -352,9 +353,12 @@ export async function loadEditRules(root: string): Promise<EditRule[]> {
   // and apply this read-only signal on EVERY load, including cache hits and acknowledgements.
   const { sourceChangedPages } = await import("./source-freshness.ts");
   const { reportedWrongPages } = await import("./reported-wrong.ts");
+  const { isStale } = await import("./okf.ts");
   const changed = new Set(sourceChangedPages(root));
   for (const page of reportedWrongPages(root)) changed.add(page);
-  const current = (rules: EditRule[]) => rules.filter(rule => !changed.has(rule.page));
+  const current = (rules: EditRule[]) => rules.filter(rule => canInjectRule({
+    sourceChanged: changed.has(rule.page), stale: isStale({ stale_after: rule.staleAfter }),
+  }));
   const path = cachePath(root);
   try {
     const raw = readPrivate(path);

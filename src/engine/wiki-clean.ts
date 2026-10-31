@@ -5,9 +5,11 @@ import { today } from "./today.ts";
 import { WikiIndex } from "./db.ts";
 import { parseFrontmatter } from "./frontmatter.ts";
 import { classifyTier, type AmbiguousReason, type AutoReason, type ProtectionReason } from "./tiering.ts";
-import { ensureRepoDir, readRepoDir, readRepoFile, removeRepoFile, repoFileExists, repoRelative, writeRepoFile } from "./repo-write.ts";
+import { ensureRepoDir, readRepoDirChecked, readRepoFile, removeRepoFile, repoFileExists, repoRelative, writeRepoFile } from "./repo-write.ts";
 import { isoLocal, renderYaml } from "./okf.ts";
 import { domainForType, engineActor } from "./okf-bundle.ts";
+import { conflictLines } from "./distill.ts";
+import { referenceEdges, type WikiDocument } from "./refs.ts";
 
 type TierAction = "hot" | "warm" | "cold";
 type AutomaticCandidate = { readonly id: string; readonly path: string; readonly action: TierAction; readonly reason: AutoReason; readonly pageHash: string; readonly bytes: number };
@@ -38,7 +40,10 @@ function sha256(value: string | Uint8Array): string {
 
 function wikiFiles(root: string, relativeDir: string): readonly string[] {
   const files: string[] = [];
-  for (const entry of readRepoDir(root, relativeDir)) {
+  const listing = readRepoDirChecked(root, relativeDir);
+  if (listing.status === "absent" && relativeDir === join("docs", "wiki")) return [];
+  if (listing.status !== "directory") throw new Error(`unsafe or incomplete wiki snapshot: ${relativeDir}`);
+  for (const entry of listing.entries) {
     const path = join(relativeDir, entry.name);
     if (entry.isDirectory) files.push(...wikiFiles(root, path));
     else if (entry.isFile && entry.name.endsWith(".md")) files.push(path);
@@ -160,28 +165,40 @@ export function planWikiClean(root: string, options: { readonly today?: string }
   const automatic: AutomaticCandidate[] = [];
   const ambiguous: AmbiguousCandidate[] = [];
   const protectedPages: ProtectedCandidate[] = [];
-  for (const discoveredPath of wikiFiles(root, join("docs", "wiki"))) {
+  // Build from the current files, not a potentially stale SQLite graph. An unreadable page
+  // makes incoming links unknown, so refuse the plan instead of assuming there are none.
+  const snapshot = wikiFiles(root, join("docs", "wiki")).map((discoveredPath) => {
     const pagePath = discoveredPath.replace(/\\/g, "/");
-    const path = join(root, pagePath);
+    const content = readRepoFile(root, pagePath);
+    if (content === null) throw new Error(`cannot read wiki page for cleanup: ${pagePath}`);
+    const metadata = parseFrontmatter(content);
+    const document: WikiDocument = { id: pagePath, relative_path: pagePath, filename: pagePath.split("/").pop()!, title: metadata.title };
+    const page = {
+      path: pagePath, status: metadata.status, tier: metadata.tier, date: metadata.date,
+      domain: metadata.domain ?? domainForType(metadata.type, cfg), type: metadata.type,
+      supersededBy: typeof metadata.fields["superseded_by"] === "string" ? metadata.fields["superseded_by"] : null,
+      hasUnresolvedConflict: conflictLines(content).length > 0,
+      dirtyWorktree: isDirty(root, join(root, pagePath)), incomingLinks: { kind: "none" } as const,
+    };
+    return { pagePath, content, metadata, document, page };
+  });
+  const docs = snapshot.map((item) => item.document);
+  const protectedTargets = new Set<string>();
+  for (const item of snapshot) {
+    // Generated listings point to every page; they are navigation, not protected knowledge.
+    if (["index.md", "cold-index.md"].includes(item.pagePath.split("/").pop()!)) continue;
+    const base = classifyTier({ page: item.page, policy: { config: cfg, today: options.today ?? today() } });
+    if (base.outcome !== "protected" && !(base.outcome === "auto" && base.tier === "hot")) continue;
+    for (const [target, kind] of referenceEdges(item.document, item.content, docs)) {
+      if (kind === "links_to") protectedTargets.add(target);
+    }
+  }
+  for (const { pagePath, content, metadata, page } of snapshot) {
     const localPath = relative(join("docs", "wiki"), pagePath).replace(/\\/g, "/");
     // Generated listings (legacy cold-index.md, OKF index.md at any level) are not pages.
     if (localPath === "cold-index.md" || localPath.split("/").pop() === "index.md" || ignored.has(localPath.split("/")[0] ?? "")) continue;
-    const content = readRepoFile(root, pagePath);
-    if (content === null) continue;
-    const metadata = parseFrontmatter(content);
     const result = classifyTier({
-      page: {
-        path: pagePath,
-        status: metadata.status,
-        tier: metadata.tier,
-        date: metadata.date,
-        domain: metadata.domain ?? domainForType(metadata.type, cfg),
-        type: metadata.type,
-        supersededBy: typeof metadata.fields["superseded_by"] === "string" ? metadata.fields["superseded_by"] : null,
-        hasUnresolvedConflict: false,
-        dirtyWorktree: isDirty(root, path),
-        incomingLinks: { kind: "none" },
-      },
+      page: { ...page, incomingLinks: protectedTargets.has(pagePath) ? { kind: "protected-or-hot" } : { kind: "none" } },
       policy: { config: cfg, today: options.today ?? today() },
     });
     const pageHash = sha256(content);

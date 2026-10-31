@@ -12,7 +12,7 @@
 // pinned as three CLAUSES, not one sentence — deferral, the prohibition, and the exception —
 // plus the route to the detail. The detail itself is pinned where it moved to: the skill.
 import { test, expect, afterEach } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { buildContext } from "../src/engine/context.ts";
@@ -20,6 +20,8 @@ import { ensureSkeleton } from "../src/engine/update.ts";
 import { _resetForTests } from "../src/engine/config.ts";
 import { resetEnrollmentCache } from "../src/engine/enrollment.ts";
 import { enrollRepo, makeGitRepo } from "./support/git-repo.ts";
+import { buildTurnContext } from "../src/engine/turncontext.ts";
+import { loadEditRules } from "../src/engine/edit-rules.ts";
 
 const tmps: string[] = [];
 const savedLang = process.env.LLMWIKI_LANG;
@@ -39,19 +41,17 @@ afterEach(() => {
   for (const d of tmps.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-test("English rules defer authoring to the close-out", () => {
+test("English rules require explicit authorization for wiki authoring", () => {
   process.env.LLMWIKI_LANG = "en";
   const repo = mkRepo();
   ensureSkeleton(repo);
   const cs = buildContext(repo);
 
-  expect(cs).toContain("Authoring happens at close-out");
-  expect(cs).toContain("do NOT create or edit wiki pages");
-  // the one exception must stay stated next to the prohibition, or the rule reads as absolute
-  expect(cs).toContain("the human says to record now");
-  // the command it defers TO must be nameable from the cold start alone
+  expect(cs).toContain("only when the user explicitly requests");
+  expect(cs).toContain("Do not create, edit, or delete wiki knowledge");
   expect(cs).toContain("/wiki-save");
-  // …and so must the fallback for a harness with no skill layer, or the dropped detail is lost
+  expect(cs).toContain("/wiki-deep");
+  expect(cs).toContain("A suggestion is not authorization");
   expect(cs).toContain("llmwiki conventions");
 });
 
@@ -66,15 +66,40 @@ test("the close-out detail the cold start defers to lives in the wiki-save skill
   }
 });
 
-test("Korean rules defer authoring to the close-out", () => {
+test("Korean rules require explicit authorization for wiki authoring", () => {
   process.env.LLMWIKI_LANG = "ko";
   const repo = mkRepo();
   ensureSkeleton(repo);
   const cs = buildContext(repo);
 
-  expect(cs).toContain("저작은 마감에서");
-  expect(cs).toContain("위키 페이지를 만들거나 고치지 않는다");
-  expect(cs).toContain("지금 적어두라");
+  expect(cs).toContain("사용자가 명시적으로 요청한 경우에만");
+  expect(cs).toContain("위키 지식을 만들거나 수정하거나 삭제하지 않는다");
   expect(cs).toContain("/wiki-save");
+  expect(cs).toContain("/wiki-deep");
+  expect(cs).toContain("제안만으로는 허가되지 않는다");
   expect(cs).toContain("llmwiki conventions");
+});
+
+test("read injection leaves answered review items and all saved knowledge unchanged", async () => {
+  const repo = mkRepo();
+  ensureSkeleton(repo);
+  const wiki = join(repo, "docs/wiki");
+  writeFileSync(join(wiki, "0_review/answered.md"), "---\ntitle: Accepted direction\n---\nQ. Change the policy?\nA. Yes.\n\nDraft: write the new policy.\n");
+  writeFileSync(join(wiki, "3_decision/retries.md"), '---\ntitle: Retry policy\nx-llmwiki: { applies_to: ["src/**"], rule: "Keep retry identifiers stable" }\n---\n\nRetry identifiers stay stable across calls.\n');
+  const snapshot = (): Record<string, string> => Object.fromEntries(
+    readdirSync(wiki, { recursive: true, withFileTypes: true })
+      .filter(e => e.isFile())
+      .map(e => [join(e.parentPath, e.name), readFileSync(join(e.parentPath, e.name), "utf8")]),
+  );
+  const before = snapshot();
+  for (const lang of ["en", "ko"]) {
+    process.env.LLMWIKI_LANG = lang;
+    const context = buildContext(repo);
+    expect(context).toContain("Accepted direction");
+    expect(context).toContain("Do not apply or delete");
+    expect(context).not.toContain("finalize its 'Draft'");
+    buildTurnContext(repo, "retry policy identifiers");
+    await loadEditRules(repo);
+    expect(snapshot()).toEqual(before);
+  }
 });

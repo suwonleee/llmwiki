@@ -10,7 +10,7 @@ import type { WikiPage } from "./page-rank.ts";
 import { canonicalRoot, readRepoDir } from "./repo-write.ts";
 
 export type ParsedWikiPage = Omit<WikiPage, "stale" | "sourceChanged"> & { readonly staleAfter?: string };
-const VERSION = 1;
+const VERSION = 2;
 const MAX_BYTES = 64 * 1024 * 1024;
 const NOFOLLOW = constants.O_NOFOLLOW ?? 0;
 
@@ -44,6 +44,7 @@ function scanWiki(root: string): { sig: string; pages: string[] } {
 function validPage(value: unknown): value is ParsedWikiPage {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const p = value as Record<string, unknown>;
+  if (typeof p.cold !== "boolean") return false;
   if (!["rel", "title", "description", "status", "identity", "trigger", "rule", "body"].every((k) => typeof p[k] === "string") || typeof p.retired !== "boolean") return false;
   if (!["type", "tags", "snippetBody", "staleAfter"].every((k) => p[k] === undefined || typeof p[k] === "string")) return false;
   const rel = p.rel as string;

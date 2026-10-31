@@ -403,6 +403,27 @@ export interface RepoDirEntry {
   readonly isDirectory: boolean;
 }
 
+/** A complete, confined listing for callers that must not mistake an unsafe directory for empty. */
+export function readRepoDirChecked(root: string, relativePath: string):
+  | { readonly status: "directory"; readonly entries: RepoDirEntry[] }
+  | { readonly status: "absent" | "unsafe" } {
+  const path = ancestorsUsable(root, relativePath);
+  if (path === null) return { status: "unsafe" };
+  try {
+    const st = lstatSync(path);
+    if (st.isSymbolicLink() || !st.isDirectory()) return { status: "unsafe" };
+  } catch (error) {
+    return { status: (error as NodeJS.ErrnoException).code === "ENOENT" ? "absent" : "unsafe" };
+  }
+  try {
+    const entries = readdirSync(path, { withFileTypes: true });
+    if (entries.some((entry) => entry.isSymbolicLink())) return { status: "unsafe" };
+    return { status: "directory", entries: entries.map((entry) => ({ name: entry.name, isFile: entry.isFile(), isDirectory: entry.isDirectory() })) };
+  } catch {
+    return { status: "unsafe" };
+  }
+}
+
 /**
  * List a repository directory, dropping symlinked entries and returning [] when the directory
  * itself is absent, is a link, or sits behind one. Listing is how the cold start finds pages, so

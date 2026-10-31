@@ -61,6 +61,19 @@ describe("extractIncrement", () => {
     expect(typeof rendered).toBe("string");
     expect(rendered).toContain("user utterances");
   });
+
+  test("long turns are marked in the extract without changing their quoted prefix", () => {
+    const path = join(dir, "t.jsonl");
+    writeJsonl(path, [
+      { type: "user", message: { content: "가".repeat(701) } },
+      { type: "assistant", message: { content: "나".repeat(700) } },
+    ]);
+    const inc = extractIncrement(path, 0);
+    expect(inc.users[0]!.text).toBe("가".repeat(700));
+    expect(inc.users[0]!.truncated).toBe(true);
+    expect(inc.assistants[0]!.truncated).toBeUndefined();
+    expect(render(inc).match(/\[TRUNCATED/g)).toHaveLength(1);
+  });
 });
 
 // "Substantive" is a claim about meaning, and one raw character count measures it differently in
