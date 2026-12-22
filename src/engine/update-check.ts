@@ -316,6 +316,9 @@ export function updateAvailable(
   clone: string = CLONE_ROOT,
   stateRoot: string = effectiveStateRoot(),
 ): EngineUpdateNotice | null {
+  // A plugin's copy is no clone: the harness updates it, and running setup in it would tie the
+  // installed hooks to a folder that the plugin's next update removes.
+  if (!existsSync(join(clone, ".git"))) return null;
   const rec = readUpdateCheck(stateRoot);
   const live = liveEngineVersion(clone);
   if (live === null) return null;
@@ -370,8 +373,8 @@ export function updateAvailable(
  * and the receipt `setup-required` keys on is written only by setup.sh — so a plugin-only machine
  * has no receipt by design and would otherwise be nagged forever about a step that does not
  * exist there. (The daemon that records origin's version is clone-only too, so `update` and
- * `commits-behind` cannot even arise on such a machine.) The model-facing context payload keeps
- * its existing behavior; only the human-facing line is gated.
+ * `commits-behind` cannot even arise on such a machine.) The model's copy of the notice
+ * (context.ts) is gated the same way: an agent told to run setup may well do it.
  */
 export function humanUpdateLine(
   notice: EngineUpdateNotice | null,

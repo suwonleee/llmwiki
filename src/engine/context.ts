@@ -42,7 +42,7 @@ import { projectL0Rules } from "./l0-context.ts";
 // visibility, not from loss; the oversized-l0 lint adds its structural nag from 1.25× (budgets.ts).
 import { L0_BUDGET, TOPIC_BUDGET } from "./budgets.ts";
 import { CLONE_ROOT } from "./paths.ts";
-import { updateAvailable } from "./update-check.ts";
+import { inPluginContext, updateAvailable } from "./update-check.ts";
 
 // Measured as read: a markdown link counts as its text (okf.linkTextOnly), so the OKF link form
 // (`[label](path.md)`) does not push an unchanged L0 over the standard its `[[path]]` form met.
@@ -462,7 +462,7 @@ export function buildContext(repo: string, opts: { affinity?: AffinityFile | nul
   // explains why the apply half must never be automated). Zero network here: it reads the
   // daemon's recorded answer plus this clone's own package.json and setup receipt. Pulling alone
   // therefore narrows the reminder to setup-only; it goes silent only after setup succeeds.
-  if (hasWiki) {
+  if (hasWiki && !inPluginContext()) {
     try {
       const upd = updateAvailable();
       if (upd?.kind === "update") status(5, T.updateAvail(upd.localVersion, upd.remoteVersion, upd.apply));

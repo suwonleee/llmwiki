@@ -447,3 +447,25 @@ test("without fork config the source stays origin, and a hostile remote name is 
   sh(["git", "config", "--local", "llmwiki.updateBase", "not-a-sha"], clone);
   expect(updateSource(clone)).toEqual({ remote: "origin", base: null });
 });
+
+// The person was spared these lines under a plugin, but the agent was told at every session start to
+// run ./setup.sh inside the plugin cache. That would tie the hooks to a folder the plugin's next
+// update removes.
+test("a plugin's agent is not sent to run setup either", () => {
+  const copy = tmp("llmwiki-upd-plugin-copy-"); // the cache holds the files without .git
+  writeFileSync(join(copy, "package.json"), JSON.stringify({ version: "0.16.0" }));
+  expect(updateAvailable(copy, tmp("llmwiki-upd-state-"))).toBeNull();
+
+  // A marketplace added from a local folder runs straight from that clone, .git included.
+  const root = join(import.meta.dir, "..");
+  const repo = enrollRepo(makeGitRepo(join(tmp("llmwiki-upd-plugin-"), "p")));
+  mkdirSync(join(repo, "docs/wiki"), { recursive: true });
+  writeFileSync(join(repo, "docs/wiki/current-state.md"), "---\ntitle: Now\n---\n\n## Now\n\n- x\n");
+  const start = (extra: Record<string, string>) => spawnSync(process.execPath, [join(root, "src/hook-cli.ts"), "context-hook", repo], {
+    input: JSON.stringify({ session_id: "s", cwd: repo }), encoding: "utf8",
+    env: { ...process.env, LLMWIKI_LANG: "en", LLMWIKI_STATE_DIR: process.env.LLMWIKI_STATE_DIR ?? tmp("llmwiki-upd-state-"), ...extra },
+  }).stdout;
+  expect(start({})).toContain("./setup.sh"); // a clone whose setup never finished still says so
+  expect(start({ CLAUDE_PLUGIN_ROOT: root })).toContain("[llmwiki");
+  expect(start({ CLAUDE_PLUGIN_ROOT: root })).not.toContain("setup.sh");
+});
