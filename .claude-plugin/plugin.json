@@ -1,6 +1,6 @@
 {
   "name": "llmwiki",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "description": "Local-first project wiki that compounds across coding sessions (Karpathy LLM-wiki pattern): cold-start context injection, topic-based page lookup, short memos with commits, and /wiki-* close-out commands. Plain Markdown in your own git; opt-in per repository; no network, no telemetry. Requires Bun. Data/permission disclosure: PLUGIN.md",
   "author": {
     "name": "suwonleee",
