@@ -11,7 +11,10 @@
 이 저장소는 Claude Code / Codex 플러그인 마켓플레이스이기도 합니다.
 
 ```bash
-# Claude Code
+# Claude Code 2.1.275 이상
+claude plugin install llmwiki --marketplace suwonleee/llmwiki
+
+# Claude Code 이전 버전
 claude plugin marketplace add suwonleee/llmwiki
 claude plugin install llmwiki@llmwiki
 
@@ -22,14 +25,15 @@ codex plugin add llmwiki@llmwiki
 
 - 플러그인에는 읽기 루프와 `/wiki-*` 스킬이 들어 있습니다.
 - 백그라운드 캡처 데몬은 **clone 설치에만** 있습니다. 머신마다 한 가지 방법만 씁니다. clone 설치가 있으면 훅이 이를 감지하고 양보합니다.
-- 저장소마다 등록합니다: 그 저장소의 세션에서 `/wiki-doctor`를 실행하거나 `bun <plugin-root>/src/cli.ts init <repo>`. 등록하지 않은 저장소에는 아무것도 주입하지 않습니다.
-- Bun은 여전히 필요합니다. 없으면 세션 시작 시 한 번 알리고 조용히 있습니다.
+- 저장소마다 한 번씩 켭니다: 그 저장소의 세션에서 `/wiki-doctor 이 프로젝트에서 llmwiki를 켜줘`를 입력합니다(Codex: `$wiki-doctor …`). 켜지 않은 저장소에는 아무것도 주입하지 않습니다.
+- Bun은 여전히 필요합니다. 훅은 `PATH`에서 찾고 없으면 Bun 설치 폴더에서 찾습니다. 그래도 없으면 세션 시작 시 한 번 알리고 조용히 있습니다.
+- 플러그인 폴더에서 `setup.sh`를 실행하지 마세요. 다음 업데이트로 사라질 폴더라서 설치를 거부합니다. v0.15.0 이하의 `/wiki-doctor`를 실행한 적이 있다면 한 번 더 실행하세요. 그 폴더에 연결했던 훅을 정리합니다.
 - 비용: 세션마다 상시 로드되는 스킬 메타데이터 약 330토큰.
 - 설치 전에 [플러그인 공개 사항](../PLUGIN.md), [개인정보 처리방침](../PRIVACY.md), [약관](../TERMS.md), [지원 안내](../SUPPORT.md)를 확인합니다.
 
 ### 수동 설치 대안
 
-에이전트 없이 직접 설치할 때만 사용합니다. 하네스를 하나 고릅니다. `auto`는 감지된 모든 하네스를 배선합니다.
+에이전트 없이 직접 설치할 때 사용합니다. `./setup.sh`만 실행하면 감지된 에이전트를 모두 연결합니다. 하나만 연결하려면 이름을 지정합니다.
 
 ```bash
 ./setup.sh --harness claude
@@ -37,7 +41,8 @@ codex plugin add llmwiki@llmwiki
 # 또는: ./setup.sh --harness opencode
 ```
 
-- setup이 출력한 다음 명령을 그대로 사용
+- VS Code나 데스크톱 앱에서만 Claude Code를 쓴다면 `claude` 명령이 없어도 됩니다. 그곳에서 한 번 연 다음 `--harness claude`를 사용
+- setup이 출력한 다음 명령을 그대로 사용. `llmwiki`가 `PATH`에 없어도 동작하고, `PATH`에 추가하는 한 줄도 함께 출력
     - macOS·Linux·WSL2의 모든 하네스: 사용자 `llmwiki …`
     - 네이티브 Windows의 모든 하네스: 명시적 `bun <clone>/src/cli.ts …`; 선택형 `llmwiki` 런처는 Git Bash 전용이고 Codex/OpenCode는 PowerShell을 사용
 - 출력된 수동 단계 완료
@@ -152,6 +157,23 @@ v0.14.0부터 새 위키에 [Open Knowledge Format v0.2](https://github.com/Goog
 - 빈약한 근거로 페이지를 지어내지 않습니다.
 
 ## 효과가 있나?
+
+### v0.16.0: 커밋 메모와 주제로 찾기
+
+2026년 12월에 임시 저장소와 읽기 전용 사본에서 Claude Code로 한 소규모 시험입니다.
+
+| 질문 | 이전 | v0.16.0 |
+| --- | --- | --- |
+| 요청하지 않은 커밋에도 남길 내용이 있으면 메모가 생기나? | 16번 중 0번 | 30번 중 29번 |
+| 오타만 고쳤으면 메모가 없나? | — | 6번 중 6번 |
+| 위키를 건드리지 말라고 하면 세션 끝까지 지키나? | — | 10번 중 10번 |
+| 요청에 필요한 페이지를 읽나? (실제 요청 20개) | llmwiki 없이 20번 중 7번, v0.15.0의 추천으로 40번 중 28번 | 40번 중 30번 |
+| 요청이 결정과 어긋나면 먼저 말하나? | — | 12번 중 12번 |
+
+- 빠진 메모 한 번은 시험 환경의 권한 제한 때문입니다.
+- 비용(Claude Sonnet 5.6): 오타를 고친 세션의 출력은 764토큰에서 982토큰으로, 재시도 횟수를 바꾸고 메모를 남긴 세션은 861토큰에서 1,739토큰으로 늘었습니다.
+- 페이지를 찾는 데 든 입력은 요청당 평균 43만 5천 토큰입니다. llmwiki가 없으면 41만 1천, v0.15.0의 추천을 쓰면 49만 5천 토큰이었습니다.
+- 확인하지 못한 것: 몇 달 뒤 프로젝트가 실제로 나아지는지. Codex와 OpenCode는 사용자가 요청한 커밋만 시험했습니다(10번 중 10번, 4번 중 4번). Windows는 시험하지 않았습니다.
 
 ### 에이전트가 앞선 결정을 지키는가 — 통제 실험
 
@@ -342,6 +364,8 @@ cd ~/llmwiki
 git pull && ./setup.sh          # pull 만으로는 부족합니다 — 아래 참고
 ```
 
+플러그인은 에이전트가 업데이트합니다: `claude plugin marketplace update llmwiki && claude plugin update llmwiki@llmwiki`.
+
 `git pull`은 clone만 바꿉니다. 데몬은 시작할 때의 코드로 계속 돌고, OpenCode 플러그인은 설정 디렉터리에 있는 사본입니다. `setup.sh`를 다시 실행하면 이것들을 새 코드로 맞추고 데몬도 재시작합니다. 여러 번 실행해도 안전합니다.
 
 `llmwiki doctor`가 뒤처진 것을 알려줍니다.
@@ -437,7 +461,8 @@ doctor는 둘이고, 하는 일이 다릅니다.
 기타 신호:
 
 - 마감 추출 헤더의 `# ⚠ route:` — 세션의 편집이 다른 등록 저장소로 갔다는 뜻입니다. 기록은 그 위키로 보내집니다.
-- 셸에 `llmwiki` 런처 경로가 없으면 setup이 `PATH` 명령을 한 번 출력합니다.
+- `llmwiki: command not found` — `~/.local/bin/llmwiki`로 실행하거나, setup이 마지막에 출력한 `PATH` 명령을 실행하고 새 터미널을 여세요.
+- 편집기나 데스크톱 앱에서 아무 일도 일어나지 않음 — 앱이 `PATH`에 Bun 없이 시작했을 수 있습니다. 이때 훅은 setup이 사용한 Bun이나 Bun 설치 폴더의 Bun을 씁니다. 훅이 설치되어 있는지는 `llmwiki doctor`로 확인합니다.
 
 ## 프로젝트 구조
 

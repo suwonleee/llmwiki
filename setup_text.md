@@ -21,8 +21,9 @@ shell, daemon mechanism, CI evidence level, runtime floor, and privacy boundarie
 | `windows-native` | `supported` | `git-bash` | `per-user-startup-folder` | `platform-contract` |
 | `windows-wsl2` | `supported` | `posix-wsl2` | `systemd-or-cron-nohup` | `linux-suite` |
 
-Every harness install includes the same user-level `llmwiki` launcher. Apply the one-time `PATH`
-line setup prints when necessary; harness choice no longer changes the command spelling.
+Every harness install includes the same user-level `llmwiki` launcher. When its folder is not on
+`PATH`, setup prints the full spelling (normally `~/.local/bin/llmwiki`): use that spelling for every
+`llmwiki` command below. Harness choice no longer changes the command spelling.
 On native Windows, use that explicit Bun form for every harness: the optional `llmwiki` launcher
 is a `#!/bin/sh` script for Git Bash, while Codex and OpenCode execute commands through PowerShell.
 
@@ -56,7 +57,8 @@ is a `#!/bin/sh` script for Git Bash, while Codex and OpenCode execute commands 
       Nix, ~/.local/bin) and now stops before mutation when it is absent; `llmwiki doctor` also
       prints the resolved `[deps]` path
     - Bun 1.2.21 or newer — required for the OKF YAML parser
-    - Active harness CLI: `claude`, `codex`, or `opencode`
+    - Active harness CLI: `claude`, `codex`, or `opencode`. Claude Code inside VS Code or the desktop
+      app needs no `claude` command; `--harness claude` accepts it once it has been opened there
     - Missing prerequisite → stop before mutation and report the exact item
 - Run the read-only preflight
     - Claude Code: `./setup.sh --dry-run --harness claude`
@@ -76,7 +78,8 @@ is a `#!/bin/sh` script for Git Bash, while Codex and OpenCode execute commands 
       previously installed component has been refreshed
     - Conflict or unsupported CLI → stop at the exact boundary without bypass
 - Verify the selected harness
-    - Printed `PATH` action → apply that exact command first
+    - Printed `PATH` line → it edits the human's shell startup file, so show it and run it only if they
+      agree. Until then use the full spelling setup printed
     - Codex: `llmwiki doctor --harness codex`
     - OpenCode: `llmwiki doctor --harness opencode`
     - Claude Code: `llmwiki doctor --harness claude`
@@ -116,6 +119,8 @@ is a `#!/bin/sh` script for Git Bash, while Codex and OpenCode execute commands 
     - The target must be a git worktree; linked worktrees inherit main-worktree enrollment
       and can opt out individually with `llmwiki disable <worktree>`
     - Confirm with `llmwiki status <absolute-project-path>` — it prints enabled/disabled and why
+    - After a first enrollment, tell the human to commit `docs/wiki/` with the `.gitignore`,
+      `.gitattributes` and `.mailmap` it created; other tools and teammates see the wiki only then
     - Never enroll a repository the human did not name, and never enroll one just because it
       already contains `docs/wiki/` (that arrives with any clone)
 - Generative passes stay off unless the human asks

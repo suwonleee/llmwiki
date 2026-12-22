@@ -11,7 +11,10 @@
 本仓库同时也是 Claude Code / Codex 的插件市场。
 
 ```bash
-# Claude Code
+# Claude Code 2.1.275 或更新版本
+claude plugin install llmwiki --marketplace suwonleee/llmwiki
+
+# Claude Code 旧版本
 claude plugin marketplace add suwonleee/llmwiki
 claude plugin install llmwiki@llmwiki
 
@@ -22,14 +25,15 @@ codex plugin add llmwiki@llmwiki
 
 - 插件包含读取循环和 `/wiki-*` 技能。
 - 后台捕获守护进程**只随克隆安装提供**。每台机器只选一种方式；钩子检测到克隆安装时会让位给它。
-- 每个仓库都要登记：在该仓库的会话中运行 `/wiki-doctor`，或运行 `bun <plugin-root>/src/cli.ts init <repo>`。未登记的仓库不会被注入任何内容。
-- 仍然需要 Bun。没有 Bun 时，插件会在会话开始时提示一次，之后保持安静。
+- 每个仓库启用一次：在该仓库的会话中输入 `/wiki-doctor 在这个项目中启用 llmwiki`（Codex：`$wiki-doctor …`）。未启用的仓库不会被注入任何内容。
+- 仍然需要 Bun。钩子先在 `PATH` 中查找，找不到再到 Bun 的安装目录查找。仍然没有时，插件会在会话开始时提示一次，之后保持安静。
+- 不要在插件目录中运行 `setup.sh`。该目录会在下次更新时消失，因此安装会被拒绝。如果运行过 v0.15.0 或更早版本的 `/wiki-doctor`，请再运行一次，它会清除绑定到该目录的钩子。
 - 成本：每个会话约 330 个常驻技能元数据 token。
 - 安装前请阅读 [插件披露](../PLUGIN.md)、[隐私政策](../PRIVACY.md)、[条款](../TERMS.md) 和 [支持说明](../SUPPORT.md)。
 
 ### 手动安装备选
 
-仅在不使用智能体、直接安装时使用。选择一个 harness。`auto` 会接入所有检测到的 harness。
+在不使用智能体、直接安装时使用。只运行 `./setup.sh` 会接入所有检测到的智能体；只想接入一个时请指定名称。
 
 ```bash
 ./setup.sh --harness claude
@@ -37,7 +41,8 @@ codex plugin add llmwiki@llmwiki
 # 或: ./setup.sh --harness opencode
 ```
 
-- 原样使用setup输出的下一条命令
+- 只在 VS Code 或桌面应用中使用 Claude Code 时，不需要 `claude` 命令。先在那里打开一次，再使用 `--harness claude`
+- 原样使用setup输出的下一条命令。即使 `llmwiki` 不在 `PATH` 中也能运行；setup 还会输出把它加入 `PATH` 的一行命令
     - macOS、Linux 或 WSL2上的所有harness: 用户级 `llmwiki …`
     - 原生 Windows 的所有harness: 显式使用 `bun <clone>/src/cli.ts …`；可选的 `llmwiki` 启动器仅适用于Git Bash，而Codex/OpenCode使用PowerShell
 - 完成输出中的手动操作
@@ -147,6 +152,23 @@ wiki 自己报告缺了什么，人只需补上判断。
 - 不会依据薄弱的证据凭空生成页面。
 
 ## 有用吗？
+
+### v0.16.0：提交备忘与按主题查找
+
+2026 年 12 月在临时仓库和只读副本中使用 Claude Code 进行的小规模试验。
+
+| 问题 | 之前 | v0.16.0 |
+| --- | --- | --- |
+| 没有要求提交，但有内容值得记录时，会有备忘吗？ | 16 次中 0 次 | 30 次中 29 次 |
+| 只改了错别字时，不会有备忘吗？ | — | 6 次中 6 次 |
+| 说明不要改动 wiki 后，整个会话都会遵守吗？ | — | 10 次中 10 次 |
+| 会阅读请求所需的页面吗？（20 个真实请求） | 没有 llmwiki 时 20 次中 7 次，使用 v0.15.0 的提示时 40 次中 28 次 | 40 次中 30 次 |
+| 请求与决定冲突时，会先说明吗？ | — | 12 次中 12 次 |
+
+- 缺少的那一次备忘是试验环境的权限限制造成的。
+- 成本（Claude Sonnet 5.6）：改错别字的会话输出从 764 token 增至 982 token；修改重试次数并留下备忘的会话从 861 token 增至 1,739 token。
+- 查找页面时，每个请求平均使用 43.5 万输入 token；没有 llmwiki 时为 41.1 万，使用 v0.15.0 的提示时为 49.5 万。
+- 尚未证明的内容：几个月后项目是否真的变好。Codex 和 OpenCode 只试验了用户要求的提交（10 次中 10 次、4 次中 4 次）。没有在 Windows 上试验。
 
 ### 智能体会遵守先前的决定吗 — 对照实验
 
@@ -337,6 +359,8 @@ cd ~/llmwiki
 git pull && ./setup.sh          # 只 pull 不够 — 见下文
 ```
 
+插件由智能体更新：`claude plugin marketplace update llmwiki && claude plugin update llmwiki@llmwiki`。
+
 `git pull` 只改变克隆本身。守护进程继续运行启动时的代码，OpenCode 插件是配置目录中的副本。重新运行 `setup.sh` 会让它们对齐到新代码，并重启守护进程。重复运行是安全的。
 
 `llmwiki doctor` 会报告落后的部分：
@@ -432,7 +456,8 @@ cd ~/llmwiki
 其他信号：
 
 - 收尾抽取头部的 `# ⚠ route:` — 表示该会话的编辑落在另一个已登记的仓库，记录会被送到那个 wiki。
-- shell 中还没有 `llmwiki` 启动器路径时，setup 会打印一次 `PATH` 命令。
+- `llmwiki: command not found` — 使用 `~/.local/bin/llmwiki`，或运行 setup 最后输出的 `PATH` 命令并打开新终端。
+- 在编辑器或桌面应用中没有任何反应 — 应用启动时 `PATH` 中可能没有 Bun。此时钩子会使用 setup 用过的 Bun，或安装目录中的 Bun。可用 `llmwiki doctor` 查看钩子是否已安装。
 
 ## 结构
 

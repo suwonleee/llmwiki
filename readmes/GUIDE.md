@@ -11,7 +11,10 @@
 The repository is also a Claude Code / Codex plugin marketplace.
 
 ```bash
-# Claude Code
+# Claude Code 2.1.275 or newer
+claude plugin install llmwiki --marketplace suwonleee/llmwiki
+
+# Claude Code, older versions
 claude plugin marketplace add suwonleee/llmwiki
 claude plugin install llmwiki@llmwiki
 
@@ -22,14 +25,15 @@ codex plugin add llmwiki@llmwiki
 
 - The plugin carries the read loop and the `/wiki-*` skills.
 - The background capture daemon ships **only with the clone install**. Pick one path per machine; the hooks detect a clone install and defer to it.
-- Enroll each repository: run `/wiki-doctor` in a session there, or `bun <plugin-root>/src/cli.ts init <repo>`. Repositories you never enroll get no injection.
-- Bun is still required. Without it, the plugin says so once at session start and stays silent.
+- Turn each repository on once: enter `/wiki-doctor turn llmwiki on for this project` in a session there (Codex: `$wiki-doctor …`). Repositories you never turn on get no injection.
+- Bun is still required. The hooks look for it on `PATH`, then in the folder its installer uses. Without it, the plugin says so once at session start and stays silent.
+- Do not run `setup.sh` from the plugin's folder. It refuses: the plugin's next update removes that folder. If `/wiki-doctor` from v0.15.0 or older has run, run it once more; it removes the hooks it had tied to that folder.
 - Cost: about 330 tokens of always-on skill metadata per session.
 - Before installing, review the [plugin disclosure](../PLUGIN.md), [privacy policy](../PRIVACY.md), [terms](../TERMS.md) and [support guidance](../SUPPORT.md).
 
 ### Manual fallback
 
-Use this only when you want to install without an agent. Pick one harness. `auto` wires every detected harness.
+Use this when you want to install without an agent. `./setup.sh` alone wires every agent it detects; name one to wire only that.
 
 ```bash
 ./setup.sh --harness claude
@@ -37,7 +41,8 @@ Use this only when you want to install without an agent. Pick one harness. `auto
 # or: ./setup.sh --harness opencode
 ```
 
-- Follow the exact next command printed by setup
+- Claude Code in VS Code or the desktop app only: no `claude` command is needed. Open it there once, then use `--harness claude`
+- Follow the exact next command printed by setup. It works before `llmwiki` is on your `PATH`; setup also prints the one line that puts it there
     - macOS, Linux, or WSL2: user-level `llmwiki …` for every harness
     - Native Windows, every harness: explicit `bun <clone>/src/cli.ts …`; the optional `llmwiki` launcher is a Git Bash-only shell script, while Codex/OpenCode use PowerShell
 - Complete any printed manual action
@@ -157,6 +162,23 @@ The wiki reports what is missing. A person supplies the judgment.
 - Pages are never generated from thin evidence.
 
 ## Does it help?
+
+### v0.16.0: memos with commits, pages by topic
+
+Small trials with Claude Code in December 2026, in throwaway repositories and read-only copies.
+
+| Question | Before | With v0.16.0 |
+| --- | --- | --- |
+| Something worth keeping, and nobody asked for the commit: is there a memo? | 0 of 16 | 29 of 30 |
+| Only a typo was fixed: is there none? | — | 6 of 6 |
+| The person said to leave the wiki alone: does that hold for the session? | — | 10 of 10 |
+| Does the agent read a page the request needs? 20 real requests | 7 of 20 without llmwiki, 28 of 40 with v0.15.0's suggestions | 30 of 40 |
+| The request contradicts a decision: does it say so first? | — | 12 of 12 |
+
+- The missing memo was stopped by the trial's own permission limits.
+- Cost (Claude Sonnet 5.6): a session that fixed a typo wrote 982 output tokens instead of 764. One that changed a retry count and left a memo wrote 1,739 instead of 861.
+- Looking pages up took 435k input tokens per request on average, against 411k without llmwiki and 495k with v0.15.0's suggestions.
+- Not shown: whether a project goes better over months. Codex and OpenCode were tried only on commits the person asked for (10 of 10 and 4 of 4). Windows was not tried.
 
 ### Does the agent apply past decisions? — controlled runs
 
@@ -347,6 +369,8 @@ cd ~/llmwiki
 git pull && ./setup.sh          # pull alone is not enough — see below
 ```
 
+A plugin is updated by its agent: `claude plugin marketplace update llmwiki && claude plugin update llmwiki@llmwiki`.
+
 `git pull` changes only the clone. The daemon keeps running the code it started with, and the OpenCode plugin is a copy in your config directory. Re-running `setup.sh` re-points them and restarts the daemon. It is safe to run again.
 
 `llmwiki doctor` reports what is behind:
@@ -442,7 +466,8 @@ When the agent's data is not where expected:
 Other signs:
 
 - `# ⚠ route:` on a close-out extract — the session's edits went to a different enrolled repo. Its record is routed to that wiki.
-- Setup prints a one-time `PATH` line when your shell does not include the `llmwiki` launcher yet.
+- `llmwiki: command not found` — use `~/.local/bin/llmwiki`, or run the `PATH` line that setup prints at the end and open a new terminal.
+- Nothing happens in an editor or desktop app — it may have started without Bun on `PATH`. The hooks then use the Bun that setup ran with, or the one in the installer's folder. `llmwiki doctor` shows whether they are installed.
 
 ## Project structure
 

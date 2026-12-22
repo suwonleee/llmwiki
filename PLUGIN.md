@@ -21,7 +21,7 @@ instead prints a prerequisite notice at session start and skips injection.
 
 ## Prerequisite
 
-[Bun](https://bun.sh) **1.2.21 or newer** on `PATH` (required for OKF YAML). The engine is TypeScript executed directly by Bun and has **zero
+[Bun](https://bun.sh) **1.2.21 or newer** (required for OKF YAML), on `PATH` or where its installer puts it. The engine is TypeScript executed directly by Bun and has **zero
 runtime dependencies** — no `npm install`, no `node_modules`, nothing fetched at install time.
 
 ## Consent gate — nothing happens in a repository you did not enroll
@@ -29,7 +29,7 @@ runtime dependencies** — no `npm install`, no `node_modules`, nothing fetched 
 Installing the plugin does not enable it anywhere. Each repository is opt-in, once:
 
 ```
-bun <plugin-root>/src/cli.ts init <repo>      # or run /wiki-doctor in a session there
+/wiki-doctor turn llmwiki on for this project      # in a session there; runs `init` for you
 ```
 
 Until then the hooks emit **zero bytes** — indistinguishable from not having the plugin

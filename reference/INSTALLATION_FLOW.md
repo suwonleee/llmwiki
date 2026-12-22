@@ -7,8 +7,8 @@ the current source of truth.
 Platform support and privacy invariants are defined in the machine-readable
 [`support-contract.json`](support-contract.json).
 
-Every harness install includes the same user-level `llmwiki` launcher. Setup prints the one-time
-`PATH` action when necessary. Native Windows follow-ups remain explicit Bun commands because the
+Every harness install includes the same user-level `llmwiki` launcher. When its folder is not on
+`PATH`, setup prints the full spelling, which works at once, and the one line that shortens it. Native Windows follow-ups remain explicit Bun commands because the
 launcher is a POSIX shell script for Git Bash, while harness commands run through PowerShell.
 
 Compatibility is capability-gated rather than tied to a guessed CLI version range. Setup checks
@@ -54,7 +54,8 @@ conservative rechecking instead of silently skipping memory capture.
 - Phase 3 — preflight
     - Confirm `git`
     - Confirm Bun 1.2.21 or newer (OKF YAML requires it)
-    - Confirm the selected harness CLI on `PATH`
+    - Confirm the selected harness CLI on `PATH` (Claude Code in VS Code or the desktop app has none;
+      its `projects/` folder is enough)
     - Run `./setup.sh --dry-run --harness <harness>`
     - Stop before mutation on a reported conflict, unsupported CLI, or missing prerequisite
 - Phase 4 — install
@@ -62,7 +63,8 @@ conservative rechecking instead of silently skipping memory capture.
     - Preserve the complete output
     - Do not replace, delete, or hand-merge unrelated user configuration
 - Phase 5 — verify
-    - Apply only the exact `PATH` command printed by setup, when present
+    - Use the exact command spelling setup printed; offer the printed `PATH` line to the human, because
+      it edits their shell startup file
     - Run the harness-scoped doctor command below
     - Treat a nonzero doctor result as incomplete installation
     - Treat Codex hook trust as a separate UI-owned action, not a doctor failure
@@ -246,7 +248,8 @@ you are the fallback searcher; the engine stays the gate on what gets recorded.
     - Re-run the harness-scoped doctor
     - Re-check Codex `/hooks` after hook command changes
 - `llmwiki` absent after Codex/OpenCode setup
-    - Apply the exact printed `PATH` command
+    - Use the full spelling setup printed (`~/.local/bin/llmwiki`), or the printed `PATH` line with the
+      human's agreement
     - Open a new shell when required
     - Re-run the harness-scoped doctor
 - Harness installed but nothing captured from it
