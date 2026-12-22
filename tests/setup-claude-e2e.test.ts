@@ -54,6 +54,7 @@ describe("fresh Claude Code setup", () => {
       LLMWIKI_STATE_DIR: join(dir, "state"),
       PATH: path,
       USER: "fresh-claude-user",
+      SHELL: "/bin/zsh",
     };
     const runSetup = () =>
       Bun.spawnSync(["bash", join(ROOT, "setup.sh"), "--harness", "claude"], {
@@ -69,8 +70,12 @@ describe("fresh Claude Code setup", () => {
     expect(result.exitCode).toBe(0);
     expect(output).toContain("setup installed");
     expect(output).toContain("Claude Code close-out: /wiki-save");
-    expect(output).toContain("Initialize a project: llmwiki init <repo>");
-    expect(output).toContain("Verify the installation anytime: llmwiki doctor --harness claude");
+    // The launcher's folder is not on this PATH, so the command the person runs next is spelled in full.
+    expect(output).toContain("1. Initialize a project: ~/.local/bin/llmwiki init <repo>");
+    expect(output).toContain(`echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc`);
+    expect(output).toContain("Verify the installation anytime: ~/.local/bin/llmwiki doctor --harness claude");
+    expect(output).not.toContain("changed after the last successful install"); // this is the first one
+    expect(output).not.toContain("+ on PATH");
     expect(existsSync(join(home, ".local", "bin", "llmwiki"))).toBe(true);
     expect(output).toContain("read-injection hook present");
     expect(output).toContain("turn-context hook present");
@@ -128,5 +133,33 @@ describe("fresh Claude Code setup", () => {
     for (const [name, content] of Object.entries(installed)) {
       expect(readFileSync(join(profile, "commands", `${name}.md`), "utf8")).toBe(content);
     }
+
+    env.PATH = `${join(home, ".local", "bin")}:${path}`;
+    const onPath = new TextDecoder().decode(runSetup().stdout);
+    expect(onPath).toContain("1. Initialize a project: llmwiki init <repo>");
+    expect(onPath).not.toContain("export PATH");
+  });
+
+  // The VS Code extension and the desktop app bring their own Claude Code and read the same settings
+  // file. Setup refused both because `claude` was not on PATH.
+  test("installs for a Claude Code that lives in an editor or the desktop app", () => {
+    rmSync(join(bin, "claude"));
+    const run = (...args: string[]) => {
+      const r = Bun.spawnSync(["bash", join(ROOT, "setup.sh"), ...args], {
+        cwd: ROOT, stdout: "pipe", stderr: "pipe",
+        env: { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: profile, LLMWIKI_STATE_DIR: join(dir, "state"), PATH: path, USER: "editor-user", SHELL: "/bin/zsh" },
+      });
+      return { code: r.exitCode, output: new TextDecoder().decode(r.stdout) + new TextDecoder().decode(r.stderr) };
+    };
+    const unused = run("--harness", "claude"); // never opened there either: nothing to install into
+    expect(unused.code).toBe(1);
+    expect(unused.output).toContain("open Claude Code there once");
+    mkdirSync(join(profile, "projects"));
+    for (const args of [["--harness", "claude"], []]) {
+      const { code, output } = run(...args);
+      expect(code).toBe(0);
+      expect(output).toContain("setup installed");
+    }
+    expect(readFileSync(join(profile, "settings.json"), "utf8")).toContain("hooks/pretooluse-inject.sh");
   });
 });

@@ -77,11 +77,11 @@ describe("fresh Codex setup", () => {
     expect(result.exitCode).toBe(0);
     expect(output).toContain("setup installed");
     expect(existsSync(join(dir, "state", "install-receipt.json"))).toBe(true);
-    expect(output).toContain("Verify the installation anytime: llmwiki doctor --harness codex");
+    expect(output).toContain("Verify the installation anytime: ~/.local/bin/llmwiki doctor --harness codex");
     expect(output).toContain("One-time Codex activation: start Codex, open /hooks, trust both llmwiki hooks.");
     expect(output).toContain("ACTION REQUIRED");
     expect(output).toContain("one-time review required");
-    expect(output).toContain(`export PATH='${join(home, ".local", "bin")}'`);
+    expect(output).toContain('export PATH="$HOME/.local/bin:$PATH"');
     // Foreign config stays in place; the only addition is the tagged sandbox state-root entry.
     const mergedConfig = readFileSync(configPath, "utf8");
     expect(mergedConfig.startsWith(foreignConfig)).toBe(true);

@@ -22,7 +22,7 @@ import { EXPIRY_WARN_DAYS, healthReadOnly, pendingPastRetentionReadOnly } from "
 import { effectiveStateRoot, probeStateRoot, planStateMigration } from "./state-dir.ts";
 import { inspectEnrollment } from "./enrollment.ts";
 import { detectConfigDrift } from "./migrate.ts";
-import { liveEngineVersion, readUpdateCheck, updateAvailable } from "./update-check.ts";
+import { hasInstallReceipt, liveEngineVersion, readUpdateCheck, updateAvailable } from "./update-check.ts";
 import {
   HARNESSES,
   persistedClaudeDirs,
@@ -626,6 +626,8 @@ export function reportEngineUpdate(): void {
     if (avail?.kind === "update") {
       console.log(`  [update] ⚠️ v${avail.localVersion} → v${avail.remoteVersion} available on ${avail.source} — ${avail.apply}`);
       console.log("  [update]    (the engine never updates itself — applying is your act)");
+    } else if (avail?.kind === "setup-required" && !hasInstallReceipt()) {
+      console.log(`  [update] • not installed by setup yet — cd ${CLONE_ROOT} && ./setup.sh`);
     } else if (avail?.kind === "setup-required") {
       console.log(`  [update] ⚠️ clone files changed after the last successful install — cd ${CLONE_ROOT} && ./setup.sh`);
       console.log("  [update]    copied skills/plugins and the running daemon are current only after setup finishes");
@@ -893,17 +895,19 @@ export function runDoctor(
   options: { readonly installationOnly?: boolean } = {},
 ): number {
   const scope = options.installationOnly ? ", installation-only" : "";
+  // Setup's own closing check: it records the install next, and it put the launcher on PATH for this
+  // process only, so neither may be reported as the state of the machine.
+  const duringSetup = process.env.LLMWIKI_SETUP_CHECK === "1";
   console.log(
     `=== llmwiki doctor (root=${CLONE_ROOT}, harness=${harness}${fix ? ", --fix" : ""}${scope}) ===`,
   );
   let issues = 0;
   let actions = 0;
 
-  for (const rel of CORE) {
-    const ok = existsSync(join(CLONE_ROOT, rel));
-    issues += ok ? 0 : 1;
-    console.log(`  [core] ${ok ? "✅" : "❌"} ${rel}`);
-  }
+  const missing = CORE.filter((rel) => !existsSync(join(CLONE_ROOT, rel)));
+  issues += missing.length;
+  for (const rel of missing) console.log(`  [core] ❌ ${rel}`);
+  if (!missing.length) console.log(`  [core] ✅ all ${CORE.length} engine files present`);
 
   // External executables. `git` is the one hard dependency of the capture loop — enrollment.ts asks
   // it whether a path is a worktree, and "git is missing" is indistinguishable from "not a
@@ -1038,7 +1042,7 @@ export function runDoctor(
   }
 
   reportDaemonFreshness(fix);
-  reportEngineUpdate();
+  if (!duringSetup) reportEngineUpdate();
   // Setup and `verify` need a machine-wiring verdict, not a verdict on every historical project
   // the daemon has ever observed. A stale temp repository or an expiring old transcript remains
   // visible in the ordinary doctor, but cannot turn a correct fresh install into exit 1.
@@ -1277,7 +1281,7 @@ export function runDoctor(
         }
 
         if (status.launcher === "managed") {
-          console.log(`  [codex] ✅ llmwiki command installed${status.launcherOnPath ? " + on PATH" : ""}`);
+          console.log(`  [codex] ✅ llmwiki command installed${status.launcherOnPath && !duringSetup ? " + on PATH" : ""}`);
           if (!status.launcherOnPath) {
             const binDir = process.env.LLMWIKI_BIN_DIR?.trim() || join(HOME, ".local", "bin");
             if (process.platform === "win32") {
@@ -1364,7 +1368,7 @@ export function runDoctor(
         issues += 1;
       }
       if (status.launcher === "managed") {
-        console.log(`  [opencode] ✅ llmwiki command installed${status.launcherOnPath ? " + on PATH" : ""}`);
+        console.log(`  [opencode] ✅ llmwiki command installed${status.launcherOnPath && !duringSetup ? " + on PATH" : ""}`);
         if (!status.launcherOnPath) {
           const binDir = process.env.LLMWIKI_BIN_DIR?.trim() || join(HOME, ".local", "bin");
           if (process.platform === "win32") {

@@ -156,6 +156,16 @@ function cmdInit(p: Parsed) {
       ? `  자동 연동 활성화(이 워크트리 한정, 1회): cold-start·turn-context·캡처가 이제 이 저장소에서 동작한다`
       : `  automatic integration enabled for this worktree (one time): cold-start, turn-context and capture now run here`,
   );
+  // The wiki is for whoever opens this repository next, with whatever tool, and that takes a commit.
+  // Empty when it is committed already, and when git ignores it.
+  const pending = Bun.spawnSync(["git", "-C", w.root, "status", "--porcelain", "--", "docs/wiki"], { stdout: "pipe", stderr: "ignore" });
+  if (pending.exitCode === 0 && pending.stdout.toString().trim()) {
+    console.log(
+      ko
+        ? `다음: docs/wiki 와 .gitignore·.gitattributes·.mailmap 을 커밋하면 다른 도구와 팀원도 같은 위키를 읽는다. llmwiki 없는 팀원용 안내: ${join(CLONE_ROOT, "readmes", "AGENT-GUIDE.md")}`
+        : `Next: commit docs/wiki with .gitignore, .gitattributes and .mailmap, so your other tools and teammates read the same wiki. For teammates without llmwiki: ${join(CLONE_ROOT, "readmes", "AGENT-GUIDE.md")}`,
+    );
+  }
 }
 
 function cmdIndex(p: Parsed) {

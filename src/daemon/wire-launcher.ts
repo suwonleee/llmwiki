@@ -4,9 +4,10 @@
 // change how the engine is invoked.
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, delimiter, join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { CLONE_ROOT } from "../engine/paths.ts";
+import { onPath, pathCommand, spell } from "./path-hint.ts";
 
 const HOME = process.env.HOME?.trim() || homedir();
 const BIN_DIR = process.env.LLMWIKI_BIN_DIR?.trim() || join(HOME, ".local", "bin");
@@ -62,9 +63,8 @@ function apply(dryRun: boolean): number {
   console.log(`  [launcher] ✅ shared CLI ${changed ? "installed" : "already current"}: ${LAUNCHER}`);
   if (process.platform === "win32") {
     console.log("  [launcher] • convenience command is for Git Bash; harness commands use explicit Bun paths in PowerShell");
-  } else if (!(process.env.PATH ?? "").split(delimiter).includes(BIN_DIR)) {
-    console.log("  [launcher] ⚠️ add the CLI to PATH once:");
-    console.log(`             export PATH=${shellQuote(BIN_DIR)}:"$PATH"`);
+  } else if (!onPath(BIN_DIR)) {
+    console.log("  [launcher] • not on PATH yet: setup's last lines have the one command that adds it");
   }
   return 0;
 }
@@ -85,11 +85,19 @@ function revert(dryRun: boolean): number {
   return 0;
 }
 
+// For setup's last lines: how to spell the command now, then how to shorten it. Nothing when it is on PATH.
+function pathHint(): number {
+  if (onPath(BIN_DIR)) return 0;
+  const { how, command } = pathCommand(BIN_DIR, HOME);
+  console.log(`${spell(LAUNCHER, HOME)}\n${how}\n${command}`);
+  return 0;
+}
+
 const args = process.argv.slice(2);
-const known = new Set(["--dry-run", "--revert"]);
+const known = new Set(["--dry-run", "--revert", "--path-hint"]);
 const unknown = args.find((arg) => !known.has(arg));
 if (unknown) {
   console.error(`unknown option: ${unknown}`);
   process.exit(2);
 }
-process.exit(args.includes("--revert") ? revert(args.includes("--dry-run")) : apply(args.includes("--dry-run")));
+process.exit(args.includes("--path-hint") ? pathHint() : args.includes("--revert") ? revert(args.includes("--dry-run")) : apply(args.includes("--dry-run")));

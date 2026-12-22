@@ -238,6 +238,9 @@ export function recordInstallReceipt(
   }
 }
 
+/** Has setup ever finished on this machine? */
+export const hasInstallReceipt = (stateRoot: string = effectiveStateRoot()): boolean => readInstallReceipt(stateRoot) !== null;
+
 function readInstallReceipt(stateRoot: string): InstallReceipt | null {
   try {
     const raw = JSON.parse(readFileSync(join(stateRoot, INSTALL_RECEIPT_FILE), "utf8")) as Record<string, unknown>;

@@ -197,6 +197,12 @@ partial_harness_hint() {
     fi
 }
 
+# The VS Code extension and the desktop app carry their own Claude Code and read the same settings
+# file, so a person who only uses those has no `claude` on PATH. A projects folder says it has run.
+CLAUDE_PROFILE="${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}"
+CLAUDE_WITHOUT_CLI=0
+if ! command -v claude >/dev/null 2>&1 && [ -d "$CLAUDE_PROFILE/projects" ]; then CLAUDE_WITHOUT_CLI=1; fi
+
 case "$HARNESS" in
     codex) USE_CODEX=1 ;;
     claude) USE_CLAUDE=1 ;;
@@ -206,6 +212,8 @@ case "$HARNESS" in
         command -v codex >/dev/null 2>&1 && USE_CODEX=1
         command -v claude >/dev/null 2>&1 && USE_CLAUDE=1
         command -v opencode >/dev/null 2>&1 && USE_OPENCODE=1
+        # Next to another tool this folder may be a leftover, so it is only named at the end.
+        [ $((USE_CODEX + USE_CLAUDE + USE_OPENCODE)) -eq 0 ] && USE_CLAUDE="$CLAUDE_WITHOUT_CLI"
         ;;
 esac
 
@@ -214,8 +222,9 @@ if [ "$USE_CODEX" -eq 1 ] && ! command -v codex >/dev/null 2>&1; then
     partial_harness_hint
     exit 1
 fi
-if [ "$USE_CLAUDE" -eq 1 ] && ! command -v claude >/dev/null 2>&1; then
+if [ "$USE_CLAUDE" -eq 1 ] && [ "$CLAUDE_WITHOUT_CLI" -eq 0 ] && ! command -v claude >/dev/null 2>&1; then
     echo "🔴 Claude Code CLI not found on PATH — install Claude Code first, then re-run setup." >&2
+    echo "   If you use it in VS Code or the desktop app, open Claude Code there once, then re-run with --harness claude." >&2
     partial_harness_hint
     exit 1
 fi
@@ -291,6 +300,7 @@ echo "=== llmwiki setup (engine = $ROOT, harness = $HARNESS) ==="
 echo
 
 echo "--- 1) doctor (pre) ---"
+echo "  (before a first install, warnings here are expected; the last check below is the result)"
 "$BUN" "$ROOT/src/cli.ts" doctor --harness "$DOCTOR_HARNESS" || true
 echo
 
@@ -352,7 +362,7 @@ fi
 
 echo "--- $STEP) doctor (post) ---"
 POST=0
-PATH="${LLMWIKI_BIN_DIR:-$HOME/.local/bin}:$PATH" \
+LLMWIKI_SETUP_CHECK=1 PATH="${LLMWIKI_BIN_DIR:-$HOME/.local/bin}:$PATH" \
     "$BUN" "$ROOT/src/cli.ts" doctor --harness "$DOCTOR_HARNESS" --installation-only || POST=$?
 echo
 
@@ -373,6 +383,9 @@ echo "=== setup installed. ==="
 # telling a Windows adopter to run `llmwiki init` hands them a command that exists in none of the
 # shells they have open. The explicit interpreter spelling is correct everywhere; only longer.
 CLI="$BUN_Q ${ROOT_Q}/src/cli.ts"
+HINT_CLI=""
+HINT_HOW=""
+HINT_COMMAND=""
 case "$(uname -s)" in
     MINGW*|MSYS*|CYGWIN*)
         # These lines get pasted into whatever shell the reader has open, and on Windows that is
@@ -381,17 +394,46 @@ case "$(uname -s)" in
         CLI="bun \"$(cygpath -m "$ROOT" 2>/dev/null || echo "$ROOT")/src/cli.ts\""
         ;;
     *)
-        CLI="llmwiki"
+        # Three lines when the launcher is not on PATH, none when it is. Spelled in full, the command
+        # works in this terminal; a bare `llmwiki` here ended in "command not found".
+        { IFS= read -r HINT_CLI; IFS= read -r HINT_HOW; IFS= read -r HINT_COMMAND; } <<EOF || true
+$("$BUN" "$ROOT/src/daemon/wire-launcher.ts" --path-hint)
+EOF
+        CLI="${HINT_CLI:-llmwiki}"
         ;;
 esac
-echo "  • Initialize a project: $CLI init <repo>"
-echo "  • Verify the installation anytime: $CLI doctor --harness $DOCTOR_HARNESS"
-echo "  • Verify machine + project work memory after init: $CLI verify <repo> --harness $DOCTOR_HARNESS"
-echo "  • Engine-only project diagnosis: $CLI wiki-doctor <repo> (add --fix for safe derived-state repair)"
+
+STEP=0
+step() {
+    STEP=$((STEP + 1))
+    echo "  $STEP. $1"
+}
+echo
+echo "Now:"
+step "Initialize a project: $CLI init <repo>"
 if [ "$USE_CODEX" -eq 1 ]; then
-    echo "  • One-time Codex activation: start Codex, open /hooks, trust both llmwiki hooks."
-    echo "  • Then work in a project and close the session with: \$wiki-save"
-    echo "  • Diagnose and repair that project's wiki with: \$wiki-doctor"
+    step "One-time Codex activation: start Codex, open /hooks, trust both llmwiki hooks."
+fi
+if [ "$USE_OPENCODE" -eq 1 ]; then
+    step "OpenCode activation: restart OpenCode after initial setup or clone re-pointing."
+fi
+if [ "$HINT_HOW" = run ]; then
+    step "To type just \`llmwiki\`, run this once, then open a new terminal:"
+    echo "       $HINT_COMMAND"
+elif [ -n "$HINT_COMMAND" ]; then
+    step "To type just \`llmwiki\`, add this line to your shell's startup file:"
+    echo "       $HINT_COMMAND"
+fi
+
+echo
+echo "Later:"
+if [ "$USE_CLAUDE" -eq 1 ]; then
+    echo "  • Claude Code close-out: /wiki-save   ·   project-wiki repair: /wiki-doctor"
+elif [ "$CLAUDE_WITHOUT_CLI" -eq 1 ]; then
+    echo "  • Claude Code in VS Code or the desktop app is not wired. If you use it: ./setup.sh --harness claude"
+fi
+if [ "$USE_CODEX" -eq 1 ]; then
+    echo "  • Codex close-out: \$wiki-save   ·   project-wiki repair: \$wiki-doctor"
     # Optional, never a failure: Codex registers `request_user_input` in every session but lets
     # only Plan mode call it, so outside Plan mode \$wiki-quiz asks in a numbered chat block. This
     # under-development flag lifts that; `features list` reports the effective state for the home
@@ -402,14 +444,11 @@ if [ "$USE_CODEX" -eq 1 ]; then
         echo "      codex features enable default_mode_request_user_input"
     fi
 fi
-if [ "$USE_CLAUDE" -eq 1 ]; then
-    echo "  • Claude Code close-out: /wiki-save"
-    echo "  • Claude Code project-wiki repair: /wiki-doctor"
-fi
 if [ "$USE_OPENCODE" -eq 1 ]; then
-    echo "  • OpenCode activation: restart OpenCode after initial setup or clone re-pointing."
-    echo "  • OpenCode close-out: /wiki-save"
-    echo "  • OpenCode project-wiki repair: /wiki-doctor"
+    echo "  • OpenCode close-out: /wiki-save   ·   project-wiki repair: /wiki-doctor"
 fi
+echo "  • Verify the installation anytime: $CLI doctor --harness $DOCTOR_HARNESS"
+echo "  • Verify machine + project work memory after init: $CLI verify <repo> --harness $DOCTOR_HARNESS"
+echo "  • Engine-only project diagnosis: $CLI wiki-doctor <repo> (add --fix for safe derived-state repair)"
 echo "  • Uninstall everything llmwiki owns: ${ROOT_Q}/setup.sh --uninstall"
 echo "  • Also remove local runtime state: ${ROOT_Q}/setup.sh --uninstall --purge-data"
