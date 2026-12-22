@@ -68,7 +68,7 @@ llmwiki --version
 
 `llmwiki <command> --help`
 
-`/wiki-save` preserves this session's decisions and refreshes the handoff. Use `/wiki-deep` for backlog, topic consolidation and semantic review. Wiki knowledge is created, changed or deleted only when you ask for a commit or a save. A commit you ask for may carry one memo of 10 lines or fewer, which you review in the diff; a save hint does not authorize a write.
+`/wiki-save` preserves this session's decisions and refreshes the handoff. Use `/wiki-deep` for backlog, topic consolidation and semantic review. Wiki knowledge is created, changed or deleted only in a commit or when you ask for a save. A commit your agent makes, whether you asked for it or not, may bring one memo of 10 lines or fewer, which you review in the diff; a save hint does not authorize a write.
 
 Automatic hooks retrieve context and maintain local state. The agent picks pages by topic, not by words a request happens to share with them; retired, cold, stale or disputed rules are withheld from automatic rule injection. [Read the workflow and controls](readmes/GUIDE.md#saving-and-retrieval).
 

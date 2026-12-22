@@ -195,7 +195,7 @@ const AGREED_KO = `## 프로젝트 지식 (docs/wiki)
 이 저장소의 결정, 이유, 실패 사례는 \`docs/wiki/\`에 있다. 사람과 에이전트가 함께 쓴다.
 
 - **작업 전:** 이 프로젝트에 관한 요청이면(질문, 분석, 변경 모두) 그 주제어와 동의어로 위키 제목을 찾고(예: \`ls -d docs/wiki/*/* | grep -iE '결제|payment'\`) 주제에 맞는 페이지 1~3개만 읽는다. 말투가 아니라 다루는 대상이 주제어다. 위키 전체를 본문 검색하지 않는다. 요청이 과거 결정이나 사고와 어긋나면 그 내용과 이유, 지금도 유효한지를 답의 첫 부분에 알린다.
-- **사용자가 커밋을 요청하면:** 이번 작업에서 새로 정한 규칙, 이유가 있는 선택, 다시 겪으면 안 되는 실패가 있을 때 \`docs/wiki/3_decision/\` 또는 \`docs/wiki/4_insight/\`에 10줄 이내로 적어 같은 커밋에 넣는다. 파일 이름에 결론을 쓴다. 같은 주제의 페이지가 있으면 새로 만들지 말고 그 페이지를 고치고, 뒤집힌 결정은 이전 내용과 바꾼 이유를 한 줄로 남긴다. 특정 파일만 커밋하라고 했거나 남길 것이 없으면 쓰지 않는다.
+- **커밋할 때(요청받지 않은 커밋도):** 이번 작업에서 새로 정한 규칙, 이유가 있는 선택, 다시 겪으면 안 되는 실패가 있을 때 \`docs/wiki/3_decision/\` 또는 \`docs/wiki/4_insight/\`에 10줄 이내로 적어 같은 커밋에 넣는다. 파일 이름에 결론을 쓴다. 같은 주제의 페이지가 있으면 새로 만들지 말고 그 페이지를 고치고, 뒤집힌 결정은 이전 내용과 바꾼 이유를 한 줄로 남긴다. 특정 파일만 커밋하라고 했거나 남길 것이 없으면 쓰지 않는다.
 - 저장하려고 대화나 파일을 다시 읽지 않는다. 지금 알고 있는 내용만 적는다. Git이 무시하는 파일은 강제로 추가하지 않는다.
 `;
 describe("the paste-in guide for repositories without the engine", () => {
@@ -206,7 +206,7 @@ describe("the paste-in guide for repositories without the engine", () => {
     expect(rest).toEqual([]);
     for (const block of [ko, en]) expect(Buffer.byteLength(block ?? "")).toBeLessThanOrEqual(1_400);
     expect(ko).toBe(AGREED_KO);
-    for (const clause of ["## Project knowledge (docs/wiki)", "at the start of your answer", "When the user asks for a commit", "10 lines or fewer", "same commit", "edit that page instead of adding a new one", "overturned", "commit only certain files, or nothing is worth keeping, write nothing", "Do not reread the conversation or files"])
+    for (const clause of ["## Project knowledge (docs/wiki)", "at the start of your answer", "When you commit, asked to or not", "10 lines or fewer", "same commit", "edit that page instead of adding a new one", "overturned", "commit only certain files, or nothing is worth keeping, write nothing", "Do not reread the conversation or files"])
       expect(en).toContain(clause);
     for (const block of [ko, en])
       for (const folder of ["docs/wiki/3_decision", "docs/wiki/4_insight"]) expect(block).toContain(folder);
@@ -227,23 +227,23 @@ describe("the paste-in guide for repositories without the engine", () => {
   });
 });
 
-// One policy, stated in every public document in its own language: wiki knowledge changes only on a
-// commit or save request, and a commit may carry a memo of 10 lines or fewer that shows in the diff.
+// One policy, stated in every public document in its own language: wiki knowledge changes only in a
+// commit or on a save request, and any commit may bring a memo of 10 lines or fewer that shows in the diff.
 test("the public docs state the commit-memo authorization, not save-only", () => {
   for (const [path, stale, policy] of [
-    ["README.md", /only at your explicit request/, /only when you ask for a commit or a save.*10 lines or fewer.*diff/],
-    ["readmes/GUIDE.md", /only after an explicit request/, /only when you ask for a commit or a save.*10 lines or fewer.*diff/],
-    ["PRIVACY.md", /at your explicit request/, /only when you ask for a commit or a save.*10 lines or fewer.*diff/],
-    ["readmes/README.ko.md", /명시적인 요청이 있을 때만/, /커밋이나 저장을 요청했을 때만.*10줄 이내.*diff/],
-    ["readmes/GUIDE.ko.md", /명시적인 요청이 있을 때만/, /커밋이나 저장을 요청했을 때만.*10줄 이내.*diff/],
-    ["readmes/README.ja.md", /明示的な依頼があるときだけ/, /コミットか保存を依頼したときだけ.*10行以内.*diff/],
-    ["readmes/GUIDE.ja.md", /または具体的な記録作業への承認が必要です/, /コミットか保存を依頼したときだけ.*10行以内.*diff/],
-    ["readmes/README.zh.md", /只有明确请求时/, /只有在你要求提交或保存时.*10 行以内.*diff/],
-    ["readmes/GUIDE.zh.md", /需要明确请求/, /只有在你要求提交或保存时.*10 行以内.*diff/],
+    ["README.md", /only when you ask for a commit/, /only in a commit or when you ask for a save.*whether you asked for it or not.*10 lines or fewer.*diff/],
+    ["readmes/GUIDE.md", /only when you ask for a commit/, /only in a commit or when you ask for a save.*whether you asked for it or not.*10 lines or fewer.*diff/],
+    ["PRIVACY.md", /only when you ask for a commit/, /only in a commit or when you ask for a save.*whether you asked for it or not.*10 lines or fewer.*diff/],
+    ["readmes/README.ko.md", /커밋이나 저장을 요청했을 때만/, /커밋할 때나 저장을 요청했을 때만.*요청 여부와 관계없이 10줄 이내.*diff/],
+    ["readmes/GUIDE.ko.md", /커밋이나 저장을 요청했을 때만/, /커밋할 때나 저장을 요청했을 때만.*요청 여부와 관계없이 10줄 이내.*diff/],
+    ["readmes/README.ja.md", /コミットか保存を依頼したときだけ/, /コミットするときか、保存を依頼したときだけ.*依頼の有無にかかわらず10行以内.*diff/],
+    ["readmes/GUIDE.ja.md", /コミットか保存を依頼したときだけ/, /コミットするときか、保存を依頼したときだけ.*依頼の有無にかかわらず10行以内.*diff/],
+    ["readmes/README.zh.md", /只有在你要求提交或保存时/, /只有在提交时或你要求保存时.*无论是否由你要求.*10 行以内.*diff/],
+    ["readmes/GUIDE.zh.md", /只有在你要求提交或保存时/, /只有在提交时或你要求保存时.*无论是否由你要求.*10 行以内.*diff/],
   ] as const) {
     const text = read(path).replace(/\n(?!\n)/g, " "); // PRIVACY.md is hard-wrapped
     expect(text, path).not.toMatch(stale);
     expect(text, path).toMatch(policy);
   }
-  expect(read("PLUGIN.md")).toContain("a commit you ask for");
+  expect(read("PLUGIN.md").replace(/\n(?!\n)/g, " ")).toContain("whether you asked for the commit or not");
 });

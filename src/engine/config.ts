@@ -607,9 +607,9 @@ export function renderRuleTitleScan(lang: "ko" | "en"): string {
 
 /**
  * The cold-start's authoring rule, compressed to what a session must know BEFORE it authors:
- * write only when the user asks for a commit or a save, and where the full rules live. A commit
- * request counts because the memo shows up in the diff, where the user reviews it like code; what
- * that memo looks like arrives with the commit turn (commit-memo.ts), not here. A config with no
+ * write only in a commit or when the user asks for a save, and where the full rules live. A commit
+ * counts because the memo shows up in the diff, where the user reviews it like code; what that memo
+ * looks like arrives with the commit (commit-memo.ts), not here. A config with no
  * memo folder keeps the save-only rule, and so does a repository whose commits cannot take the wiki
  * (`targets`, from commit-memo.memoTargets).
  *
@@ -624,8 +624,8 @@ export function renderRuleAuthoringBrief(lang: "ko" | "en", cfg: WikiConfig = ge
   const { decision, lesson } = targets;
   if (decision !== undefined || lesson !== undefined) {
     return lang === "ko"
-      ? `2) 위키 지식은 사용자가 커밋이나 저장(/wiki-save, /wiki-deep 등)을 요청했을 때만 만들거나 고치거나 지운다. 커밋 요청에는 그 턴에 안내되는 짧은 메모만 쓴다. 제안만으로는 허가되지 않는다. 카테고리·${q}(사람 판단)·근거·frontmatter 규칙은 저장 명령을 쓸 때만 스킬이나 \`llmwiki conventions\`로 확인한다.`
-      : `2) Create, edit, or delete wiki knowledge only when the user asks for a commit or a save (/wiki-save, /wiki-deep, or equivalent). For a commit, write only the short memo described in that turn. A suggestion is not authorization. Check the skill or \`llmwiki conventions\` for categories, ${q} (human judgment), grounding and frontmatter only when running a save command.`;
+      ? `2) 위키 지식은 커밋할 때와 사용자가 저장(/wiki-save, /wiki-deep 등)을 요청했을 때만 만들거나 고치거나 지운다. 커밋에는 그때 안내되는 짧은 메모만 쓴다. 제안만으로는 허가되지 않는다. 카테고리·${q}(사람 판단)·근거·frontmatter 규칙은 저장 명령을 쓸 때만 스킬이나 \`llmwiki conventions\`로 확인한다.`
+      : `2) Create, edit, or delete wiki knowledge only in a commit or when the user asks for a save (/wiki-save, /wiki-deep, or equivalent). In a commit, write only the short memo described at that point. A suggestion is not authorization. Check the skill or \`llmwiki conventions\` for categories, ${q} (human judgment), grounding and frontmatter only when running a save command.`;
   }
   return lang === "ko"
     ? `2) 위키 지식 저작은 사용자가 명시적으로 요청한 경우에만 수행한다: /wiki-save, /wiki-deep 또는 동등한 명시적 저장 요청. 요청 전에는 위키 지식을 만들거나 수정하거나 삭제하지 않는다. 제안만으로는 허가되지 않는다. 카테고리·${q}(사람 판단)·근거·frontmatter 규칙은 해당 스킬 또는 \`llmwiki conventions\`를 따른다.`

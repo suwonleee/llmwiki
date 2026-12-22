@@ -12,7 +12,7 @@
   "plugins": [
     {
       "name": "llmwiki",
-      "description": "Local-first project wiki that compounds across coding sessions: cold-start context injection, per-turn wiki pointers, /wiki-* close-out commands. Requires Bun.",
+      "description": "Local-first project wiki that compounds across coding sessions: cold-start context injection, topic-based page lookup, short memos with commits, /wiki-* close-out commands. Requires Bun.",
       "version": "0.15.0",
       "author": {
         "name": "suwonleee",

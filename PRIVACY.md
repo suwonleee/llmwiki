@@ -13,7 +13,9 @@ telemetry, advertising, or analytics. The plugin makes no network requests.
 - Automatic retrieval reads local wiki pages, and commit messages if you turn that channel on or
   a question names something the wiki does not. A bounded search of tracked
   files at HEAD can check whether a named subject appears. Private temporary files cache parsed
-  wiki pages and retain only prompt hashes and flags for a once-per-session save hint.
+  wiki pages and retain only prompt hashes and flags for a once-per-session save hint and memo note.
+- Before an edit or a shell command, a hook looks at the file path or the command text to match path
+  rules and to notice a commit. It keeps hashes and flags, not the text.
 - The incremental, task-relevant portion of session transcripts only when you invoke `wiki-save`
   or `wiki-deep`. Automatic hooks inspect transcript modification times, not transcript content,
   with one exception: while the wiki has too little text to tell its language and none is
@@ -56,9 +58,9 @@ local state is removed. OpenCode transcript exports are separately deleted after
 You choose which repositories to enroll, when transcript content may be read by invoking a save or
 deep-pass skill (the language check above aside; a configured `[wiki] lang` turns it off), whether wiki Markdown is committed, and when to disable or uninstall llmwiki. Run
 `llmwiki disable <repo>` to revoke enrollment. Wiki knowledge is created, changed or deleted only
-when you ask for a commit or a save; a save hint is not authorization. A commit you ask for may
-carry one memo of 10 lines or fewer, written without reading transcripts and visible in the diff;
-none is asked for where git ignores the wiki.
+in a commit or when you ask for a save; a save hint is not authorization. A commit your agent
+makes, whether you asked for it or not, may bring one memo of 10 lines or fewer, written without
+reading transcripts and visible in the diff; none is asked for where git ignores the wiki.
 Uninstalling the plugin leaves your Markdown intact; delete the llmwiki state directory if you also
 want to remove derived local state.
 

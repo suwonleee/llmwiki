@@ -11,8 +11,8 @@ part of it — that ships only with the clone install (`git clone` + `./setup.sh
 | Component | Trigger | What it does |
 |---|---|---|
 | `SessionStart` hook | session start / resume / clear | prints the repository's `docs/wiki/current-state.md` plus a short index. Prints **nothing** for a repository that was never enrolled. |
-| `UserPromptSubmit` hook | every prompt | prints bounded wiki excerpts and related commit messages, may mark an absent named subject, may offer one model-facing save hint after eight turns with decision signals, and adds a one-line memo note when the prompt asks for a commit. No LLM call, no network. |
-| `PreToolUse` hook | matching edit/write/shell tools | supplies confirmed path-specific wiki rules before an edit; a reported-wrong rule version is withheld pending recheck. |
+| `UserPromptSubmit` hook | every prompt | prints bounded wiki excerpts and related commit messages if you turn those channels on, may mark an absent named subject, may offer one model-facing save hint after eight turns with decision signals, and adds a one-line memo note when the prompt asks for a commit. No LLM call, no network. |
+| `PreToolUse` hook | matching edit/write/shell tools | supplies confirmed path-specific wiki rules before an edit; a reported-wrong rule version is withheld pending recheck. At the first commit of a session that has not had the memo note, adds it; the commit is never blocked. |
 | `skills/wiki-*` | only when the user invokes them | `wiki-save` (close out this session into the wiki), `wiki-ask`, `wiki-deep`, `wiki-quiz`, `wiki-doctor`. |
 
 The hooks are shell scripts that run the Bun engine. Every failure path exits 0 with
@@ -53,8 +53,8 @@ Parsed wiki pages and prompt-hash-only save-hint state also use private files in
 
 Inside your repository the plugin only ever writes **Markdown under `docs/wiki/`**, and only when
 you run a `/wiki-*` command. No database, no dotfiles, no build artefacts. Separately, the prompt
-hook lets your agent add one wiki memo of 10 lines or fewer to a commit you ask for; it shows up in
-that commit's diff.
+and tool hooks ask your agent for one wiki memo of 10 lines or fewer when it commits, whether you
+asked for the commit or not; it shows up in the diff.
 
 **Read.** The wiki pages themselves, bounded Git commit messages and tracked files at HEAD when checking an absent named subject, the state directory above, and — this is the part worth
 being precise about — your **session transcripts**:

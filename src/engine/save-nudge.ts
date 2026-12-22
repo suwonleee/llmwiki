@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { canonicalRoot } from "./repo-write.ts";
 
 export type SaveNudgeEvent = "completed" | "declined";
-interface NudgeState { turns: number; signal: boolean; last: string; emitted: boolean; terminal?: SaveNudgeEvent; memo?: string }
+interface NudgeState { turns: number; signal: boolean; last: string; emitted: boolean; terminal?: SaveNudgeEvent; memo?: string; noWiki?: true }
 const NOFOLLOW = constants.O_NOFOLLOW ?? 0;
 const MAX_BYTES = 2048;
 const MIN_TURNS = 8;
@@ -43,10 +43,11 @@ function change(repo: string, session: string, apply: (st: NudgeState) => string
     let st: NudgeState = { turns: 0, signal: false, last: "", emitted: false };
     if (stat.size) {
       const parsed = JSON.parse(readFileSync(fd, "utf8"));
-      if (!Number.isSafeInteger(parsed.turns) || parsed.turns < 0 || parsed.turns > 1_000_000 || typeof parsed.signal !== "boolean" || typeof parsed.emitted !== "boolean" || typeof parsed.last !== "string" || !/^[a-f0-9]{64}$/.test(parsed.last) || (parsed.terminal !== undefined && !["completed", "declined"].includes(parsed.terminal)) || (parsed.memo !== undefined && !/^[a-f0-9]{64}$/.test(parsed.memo))) return { ok: false, text: "" };
+      if (!Number.isSafeInteger(parsed.turns) || parsed.turns < 0 || parsed.turns > 1_000_000 || typeof parsed.signal !== "boolean" || typeof parsed.emitted !== "boolean" || typeof parsed.last !== "string" || !/^[a-f0-9]{64}$/.test(parsed.last) || (parsed.terminal !== undefined && !["completed", "declined"].includes(parsed.terminal)) || (parsed.memo !== undefined && !/^[a-f0-9]{64}$/.test(parsed.memo)) || (parsed.noWiki !== undefined && parsed.noWiki !== true)) return { ok: false, text: "" };
       st = parsed;
     }
     const text = apply(st);
+    if (!st.last) st.last = digest("");
     // Explicit position: readFileSync has advanced the descriptor to EOF.
     const bytes = Buffer.from(JSON.stringify(st));
     writeSync(fd, bytes, 0, bytes.length, 0);
@@ -92,18 +93,34 @@ export function observeSaveNudge(repo: string, prompt: string, session: string, 
 }
 
 /** Is the full commit-memo note due (commit-memo.ts)? True once per session and set of memo folders
- *  (`targets`), and whenever the session's state cannot be written: repeating the note is better
- *  than losing it. */
-export function claimCommitMemo(repo: string, session: string, targets: string): boolean {
+ *  (`targets`). For a commit the person `asked` for it is also true when the session's state cannot
+ *  be written: repeating the note is better than losing it. For one they did not ask for it is not,
+ *  or every commit would bring it, nor after they ruled out wiki edits. */
+export function claimCommitMemo(repo: string, session: string, targets: string, asked = true): boolean {
   const key = digest(targets);
-  let first = true;
+  let first = asked;
   const { ok } = change(repo, session, st => {
-    first = st.memo !== key;
-    st.memo = key;
-    if (!st.last) st.last = digest("");
+    first = st.memo !== key && (asked || !st.noWiki);
+    if (first) st.memo = key;
     return "";
   });
-  return !ok || first;
+  return ok ? first : asked;
+}
+
+/** The person ruled out wiki edits: commits of this session that they do not ask for bring no note. */
+export function recordWikiBan(repo: string, session: string): void {
+  change(repo, session, st => {
+    st.noWiki = true;
+    return "";
+  });
+}
+
+/** A compaction took the note with it: the next commit brings the full one again. */
+export function forgetCommitMemo(repo: string, session: string): void {
+  change(repo, session, st => {
+    delete st.memo;
+    return "";
+  });
 }
 
 /** Explicit warm assertion, after successful close-out or a clear refusal. Enqueue is neither. */
@@ -111,7 +128,6 @@ export function recordSaveNudgeEvent(repo: string, session: string, event: SaveN
   if (event !== "completed" && event !== "declined") return false;
   return change(repo, session, st => {
     st.terminal = event;
-    if (!st.last) st.last = digest("");
     return "";
   }).ok;
 }

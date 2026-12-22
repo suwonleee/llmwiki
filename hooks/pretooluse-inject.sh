@@ -8,12 +8,14 @@
 # (src/engine/bash-writes.ts); a read-only command is silent before any wiki read.
 #
 # Output contract: SILENT (zero bytes) unless a human-confirmed rule whose `applies_to` globs match
-# the target file has not yet been shown in this session. Then, by LLMWIKI_EDIT_RULES:
+# the target file has not yet been shown in this session, or the command commits (below). By LLMWIKI_EDIT_RULES:
 #   gate (default) → {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny",
 #                     "permissionDecisionReason":"<rules> … retry the same edit|command."}} — once per rule
 #                     and per path, so the retry passes
 #   advise         → {"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"<rules>"}}
 #   off            → nothing
+# A `git commit` in a session that has not had the commit-memo note (src/engine/commit-memo.ts) gets it
+# once, always as additionalContext: a commit is never denied. LLMWIKI_SAVE_NUDGE=off turns it off.
 # Fail-safe: any error → silent exit 0, which lets the edit run.
 set +e
 

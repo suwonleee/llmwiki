@@ -79,7 +79,7 @@ import { refreshAffinity } from "./engine/affinity.ts";
 import { resetAffinityCache } from "./engine/affinity.ts";
 import { injectedPages, recordInjectedFeedback, recheckQueue, resolveRecheck } from "./engine/injected-feedback.ts";
 import { prepareSessionReview, importSessionReview } from "./engine/session-review.ts";
-import { recordSaveNudgeEvent } from "./engine/save-nudge.ts";
+import { forgetCommitMemo, recordSaveNudgeEvent } from "./engine/save-nudge.ts";
 import { verifyDistillFiles } from "./engine/distill.ts";
 import { runArm, loadArm, judgeArms } from "./engine/compare.ts";
 import { CLONE_ROOT } from "./engine/paths.ts";
@@ -843,7 +843,7 @@ function writeHookOutput(text: string, p: Parsed): void {
  * Returns the cwd the harness reported, so the READ side can bind to the same repository this
  * WRITE side just filed the session under (see cmdContext).
  */
-async function noteHarnessSession(repo: string): Promise<{ cwd: string | null; session: string | null }> {
+async function noteHarnessSession(repo: string): Promise<{ cwd: string | null; session: string | null; compacted?: boolean }> {
   try {
     if (process.stdin.isTTY) return { cwd: null, session: null };
     const raw = await Bun.stdin.text();
@@ -851,16 +851,17 @@ async function noteHarnessSession(repo: string): Promise<{ cwd: string | null; s
     const payload = JSON.parse(raw) as Record<string, unknown>;
     const harnessCwd = typeof payload.cwd === "string" && payload.cwd.trim() ? payload.cwd.trim() : null;
     const session = typeof payload.session_id === "string" && payload.session_id.trim() ? payload.session_id : null;
+    const compacted = payload.source === "compact";
     const transcript = typeof payload.transcript_path === "string" ? payload.transcript_path.trim() : "";
-    if (!transcript) return { cwd: harnessCwd, session };
+    if (!transcript) return { cwd: harnessCwd, session, compacted };
     // Enrollment first: the hint table must never learn about a repository the human did not enroll.
     const target = harnessCwd ?? repo;
     const status = enrollment.inspectEnrollment(target);
-    if (!status.enabled || !status.worktree) return { cwd: harnessCwd, session };
+    if (!status.enabled || !status.worktree) return { cwd: harnessCwd, session, compacted };
     // The hint records the session's cwd, not the worktree: recordRouteHint resolves it to the
     // wiki root the session reads, and a nested project with its own wiki must keep its own bucket.
     capture.recordRouteHint(resolve(transcript), target, session, sourceKindForTranscript(transcript));
-    return { cwd: harnessCwd, session };
+    return { cwd: harnessCwd, session, compacted };
   } catch {
     /* a malformed or absent payload simply teaches us nothing */
     return { cwd: null, session: null };
@@ -893,6 +894,7 @@ async function cmdContext(p: Parsed) {
     const noted = await noteHarnessSession(repo);
     target = noted.cwd ?? repo;
     hookSession = noted.session ?? "";
+    if (noted.compacted && isEnrolled(target)) forgetCommitMemo(wikiRootFor(target, enrollment.inspectEnrollment(target).worktree), hookSession);
   }
   const out = buildContext(target);
   // Cold-start pointers enter the emission ledger too (index + spine lines) — only in hook mode,

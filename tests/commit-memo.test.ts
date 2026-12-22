@@ -50,7 +50,7 @@ const category = (dir: string, domain: string, review: "human" | "model", extra 
 const memoLines = (out: string) => out.split("\n").filter((l) => /^\[llmwiki (?:커밋 메모|commit memo)\]/.test(l));
 
 const FULL_KO =
-  "[llmwiki 커밋 메모] 사용자가 커밋을 요청한 경우에만: 새로 정한 규칙, 이유 있는 선택, 다시 겪으면 안 되는 실패가 있으면 docs/wiki/3_decision 또는 docs/wiki/4_insight에 10줄 이내로 적어 같은 커밋에 넣어라. `# 제목`과 본문만 쓰고 다른 위키 절차는 밟지 마라. 파일 이름에 결론을 쓴다. 같은 주제의 페이지가 있으면 새로 만들지 말고 그 페이지를 고치고(`rule:`과 current-state.md의 같은 규칙도), 뒤집힌 결정은 이전 내용과 바꾼 이유를 한 줄로 남겨라. 특정 파일만 커밋하라고 했거나 위키 수정을 막았거나 남길 것이 없으면 쓰지 마라.";
+  "[llmwiki 커밋 메모] 이 세션에서 커밋할 때만: 새로 정한 규칙, 이유 있는 선택, 다시 겪으면 안 되는 실패가 있으면 docs/wiki/3_decision 또는 docs/wiki/4_insight에 10줄 이내로 적어 같은 커밋에 넣어라. `# 제목`과 본문만 쓰고 다른 위키 절차는 밟지 마라. 파일 이름에 결론을 쓴다. 같은 주제의 페이지가 있으면 새로 만들지 말고 그 페이지를 고치고(`rule:`과 current-state.md의 같은 규칙도), 뒤집힌 결정은 이전 내용과 바꾼 이유를 한 줄로 남겨라. 특정 파일만 커밋하라고 했거나 위키 수정을 막았거나 남길 것이 없으면 쓰지 마라.";
 
 describe("which prompts ask for a commit", () => {
   const cases: [string, boolean][] = [
@@ -277,8 +277,8 @@ describe("the commit-turn note", () => {
   // themselves, so a note that slips out still tells the agent when not to write.
   test("both notes say when not to write", () => {
     for (const [lang, prompt, clauses] of [
-      ["ko", "커밋해줘", ["사용자가 커밋을 요청한 경우에만", "특정 파일만 커밋하라고 했거나", "위키 수정을 막았", "쓰지 마라"]],
-      ["en", "commit it", ["Only if the user asked for a commit", "commit only certain files", "ruled out wiki edits"]],
+      ["ko", "커밋해줘", ["특정 파일만 커밋하라고 했거나", "위키 수정을 막았", "쓰지 마라"]],
+      ["en", "commit it", ["commit only certain files", "ruled out wiki edits"]],
     ] as const) {
       const { root, session } = fixture(lang);
       for (const turn of ["full", "short"]) {

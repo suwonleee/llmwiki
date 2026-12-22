@@ -421,3 +421,34 @@ export function bashWriteTargets(cmd: string, depth = 0): string[] {
   }
   return [...found];
 }
+
+const GIT_VALUE_FLAGS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"]);
+const NOT_A_NEW_COMMIT = new Set(["--amend", "--dry-run", "--help", "-h"]);
+
+/**
+ * The directory in which this command makes a NEW commit ("" = the session's cwd), or null when it
+ * makes none. `--amend` rewrites a commit that was already judged. A directory only the shell can
+ * work out (`cd "$REPO"`) is null too: the commit may belong to another project.
+ */
+export function commitDirectory(cmd: string, depth = 0): string | null {
+  if (!/\bgit\b/.test(cmd) || !/\bcommit\b/.test(cmd)) return null;
+  for (const seg of parse(cmd)) {
+    const [name = "", ...args] = command(seg.argv);
+    if (SHELLS.has(basename(name)) && depth < 2) {
+      const at = args.findIndex((a) => /^-[a-z]*c$/.test(a));
+      const inner = at < 0 ? null : commitDirectory(args[at + 1] ?? "", depth + 1);
+      if (inner !== null) return isAbsolute(inner) ? inner : join(seg.dir, inner);
+      continue;
+    }
+    if (basename(name) !== "git") continue;
+    let dir = seg.dir;
+    let i = 0;
+    for (; i < args.length && args[i]!.startsWith("-"); i++) {
+      if (args[i] === "-C") dir = isAbsolute(args[i + 1] ?? "") ? args[i + 1]! : join(dir, args[i + 1] ?? "");
+      if (GIT_VALUE_FLAGS.has(args[i]!)) i++;
+    }
+    if (args[i] !== "commit" || args.slice(i + 1).some((a) => NOT_A_NEW_COMMIT.has(a))) continue;
+    return /[$`]/.test(dir) ? null : dir;
+  }
+  return null;
+}

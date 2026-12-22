@@ -48,14 +48,14 @@ afterEach(() => {
   for (const d of tmps.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-test("English rules authorize wiki authoring by a commit request or an explicit save only", () => {
+test("English rules authorize wiki authoring in a commit or by an explicit save only", () => {
   process.env.LLMWIKI_LANG = "en";
   const repo = mkRepo();
   ensureSkeleton(repo);
   const cs = buildContext(repo);
 
-  expect(cs).toContain("Create, edit, or delete wiki knowledge only when the user asks for a commit or a save");
-  expect(cs).toContain("For a commit, write only the short memo described in that turn");
+  expect(cs).toContain("Create, edit, or delete wiki knowledge only in a commit or when the user asks for a save");
+  expect(cs).toContain("In a commit, write only the short memo described at that point");
   expect(cs).toContain("only when running a save command");
   expect(cs).toContain("/wiki-save");
   expect(cs).toContain("/wiki-deep");
@@ -74,14 +74,14 @@ test("the close-out detail the cold start defers to lives in the wiki-save skill
   }
 });
 
-test("Korean rules authorize wiki authoring by a commit request or an explicit save only", () => {
+test("Korean rules authorize wiki authoring in a commit or by an explicit save only", () => {
   process.env.LLMWIKI_LANG = "ko";
   const repo = mkRepo();
   ensureSkeleton(repo);
   const cs = buildContext(repo);
 
-  expect(cs).toContain("위키 지식은 사용자가 커밋이나 저장(/wiki-save, /wiki-deep 등)을 요청했을 때만 만들거나 고치거나 지운다");
-  expect(cs).toContain("커밋 요청에는 그 턴에 안내되는 짧은 메모만 쓴다");
+  expect(cs).toContain("위키 지식은 커밋할 때와 사용자가 저장(/wiki-save, /wiki-deep 등)을 요청했을 때만 만들거나 고치거나 지운다");
+  expect(cs).toContain("커밋에는 그때 안내되는 짧은 메모만 쓴다");
   expect(cs).toContain("저장 명령을 쓸 때만");
   expect(cs).toContain("/wiki-save");
   expect(cs).toContain("/wiki-deep");

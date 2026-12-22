@@ -1,14 +1,15 @@
-// The commit memo: when the user asks for a commit, that turn carries one line telling the model to
-// file a short wiki memo in the same commit. It rides the turn and not the session-start rules
-// because a rule read once at the start no longer acted by commit time (measured 2026-12-22: one
-// harness wrote no memo, another ran the whole save procedure for one).
+// The commit memo: one line telling the model to file a short wiki memo with its commit. It arrives
+// with the prompt that asks for a commit, or else with the session's first commit command (Claude
+// Code's PreToolUse hook), and not in the session-start rules, because a rule read once at the start
+// no longer acted by commit time (measured 2026-12-22: one harness wrote no memo, another ran the
+// whole save procedure for one).
 //
-// Deterministic and prompt-only, like the save hint it shares its session state with. Korean and
-// English prompts are recognised; any other language is simply not a commit request.
+// Deterministic, like the save hint it shares its session state with. Korean and English prompts are
+// recognised; a request in any other language is served by the commit command.
 import { spawnSync } from "node:child_process";
 import { commitMemoTargets, getConfig, isRepoKorean, type CommitMemoTargets, type WikiConfig } from "./config.ts";
 import { readRepoDirChecked, readRepoFile, repoDirExists } from "./repo-write.ts";
-import { claimCommitMemo, observeSaveNudge, SAVE_COMMAND, saveNudgeEnabled } from "./save-nudge.ts";
+import { claimCommitMemo, observeSaveNudge, recordWikiBan, SAVE_COMMAND, saveNudgeEnabled } from "./save-nudge.ts";
 
 // ---- is this prompt asking for a commit? ----------------------------------------------------
 //
@@ -116,23 +117,23 @@ export function forbidsWiki(prompt: string): boolean {
 // Both notes repeat the conditions the prompt was judged by: patterns miss, and the agent can tell.
 // "Only certain files" is spelled out because "named the files to commit" was read as "mentioned a
 // file": in 6 of 6 runs one agent wrote no memo for "add a line to .gitignore and commit".
-function fullNote(targets: CommitMemoTargets, ko: boolean, l0: string): string {
+function fullNote(targets: CommitMemoTargets, ko: boolean, l0: string, done = false): string {
   const { decision, lesson } = targets;
   const dirs = [...new Set([decision, lesson])].filter((d) => d !== undefined).map((d) => `docs/wiki/${d}`);
   if (ko) {
     const what = decision && lesson ? "새로 정한 규칙, 이유 있는 선택, 다시 겪으면 안 되는 실패가"
       : decision ? "새로 정한 규칙이나 이유 있는 선택이" : "다시 겪으면 안 되는 실패가";
     const revise = decision ? `그 페이지를 고치고(\`rule:\`과 ${l0}의 같은 규칙도), 뒤집힌 결정은 이전 내용과 바꾼 이유를 한 줄로 남겨라` : "그 페이지를 고쳐라";
-    return `[llmwiki 커밋 메모] 사용자가 커밋을 요청한 경우에만: ${what} 있으면 ${dirs.join(" 또는 ")}에 10줄 이내로 적어 같은 커밋에 넣어라. \`# 제목\`과 본문만 쓰고 다른 위키 절차는 밟지 마라. 파일 이름에 결론을 쓴다. 같은 주제의 페이지가 있으면 새로 만들지 말고 ${revise}. 특정 파일만 커밋하라고 했거나 위키 수정을 막았거나 남길 것이 없으면 쓰지 마라.`;
+    return `[llmwiki 커밋 메모] ${done ? "방금 커밋한 작업에" : "이 세션에서 커밋할 때만:"} ${what} 있으면 ${dirs.join(" 또는 ")}에 10줄 이내로 적어 ${done ? "이어서 커밋하라" : "같은 커밋에 넣어라"}. \`# 제목\`과 본문만 쓰고 다른 위키 절차는 밟지 마라. 파일 이름에 결론을 쓴다. 같은 주제의 페이지가 있으면 새로 만들지 말고 ${revise}. 특정 파일만 커밋하라고 했거나 위키 수정을 막았거나 남길 것이 없으면 쓰지 마라.${done ? " 이 세션의 다음 커밋부터는 메모를 같은 커밋에 넣어라." : ""}`;
   }
   const what = decision && lesson ? "set a new rule, made a reasoned choice, or hit a failure not to repeat"
     : decision ? "set a new rule or made a reasoned choice" : "hit a failure not to repeat";
   const revise = decision ? ` (and the same rule in its \`rule:\` or ${l0}), keeping one line on what an overturned decision was and why it changed` : "";
-  return `[llmwiki commit memo] Only if the user asked for a commit: if this work ${what}, write it in ${dirs.join(" or ")} in 10 lines or fewer, in the same commit. A \`# title\` and body are enough; no other wiki procedure. Use the conclusion as the file name. If a page on the same topic exists, edit that page instead of adding a new one${revise}. If the user said to commit only certain files or ruled out wiki edits, or nothing is worth keeping, write nothing.`;
+  return `[llmwiki commit memo] ${done ? "If the work just committed" : "Only when you commit in this session: if the work"} ${what}, write it in ${dirs.join(" or ")} in 10 lines or fewer${done ? " and commit it next" : ", in the same commit"}. A \`# title\` and body are enough; no other wiki procedure. Use the conclusion as the file name. If a page on the same topic exists, edit that page instead of adding a new one${revise}. If the user said to commit only certain files or ruled out wiki edits, or nothing is worth keeping, write nothing.${done ? " From this session's next commit on, put the memo in the same commit." : ""}`;
 }
 const shortNote = (ko: boolean) => ko
-  ? "[llmwiki 커밋 메모] 사용자가 커밋을 요청한 경우에만 남길 게 있으면 앞 안내대로 적어라. 특정 파일만 커밋하라고 했거나 위키 수정을 막았으면 쓰지 마라."
-  : "[llmwiki commit memo] Only if the user asked for a commit: add a memo as noted earlier if anything is worth keeping, but not if they said to commit only certain files or ruled out wiki edits.";
+  ? "[llmwiki 커밋 메모] 커밋에 남길 게 있으면 앞 안내대로 적어라. 특정 파일만 커밋하라고 했거나 위키 수정을 막았으면 쓰지 마라."
+  : "[llmwiki commit memo] If this commit has anything worth keeping, add a memo as noted earlier, but not if they said to commit only certain files or ruled out wiki edits.";
 
 /** Which of these folders this repository's commits can take a new file from. A wiki git ignores was
  *  kept out on purpose, and "include it in the commit" gets past that: one agent force-added the
@@ -167,7 +168,10 @@ export const commitMemoLine = (turn: string): string => /^\[llmwiki (?:커밋 �
  * harness drops a turn's context when the turn ends, so a short note would point at nothing.
  */
 export function turnNote(repo: string, prompt: string, session: string, forgets = false): string {
-  if (forbidsWiki(prompt)) return "";
+  if (forbidsWiki(prompt)) {
+    if (saveNudgeEnabled() && session.trim()) recordWikiBan(repo, session); // outlives this turn: the commit may come later
+    return "";
+  }
   const ko = isRepoKorean(repo);
   // a save command brings its own, fuller procedure
   if (saveNudgeEnabled() && !SAVE_COMMAND.test(prompt) && isCommitRequest(prompt)) {
@@ -177,6 +181,23 @@ export function turnNote(repo: string, prompt: string, session: string, forgets 
   }
   // The hint speaks of "a meaningful decision", so a memo is only enough where decisions have a folder.
   return observeSaveNudge(repo, prompt, session, { ko, commitMemo: () => memoTargets(repo).decision !== undefined });
+}
+
+/**
+ * The note for a commit no prompt asked for, or "". Most are of that kind: of 388 turns in which an
+ * agent committed (14 days of one person's sessions), 54 asked for it. It arrives with the commit's
+ * result and asks for a follow-up commit. Holding the commit until the memo was written put both in
+ * one commit, but 22% of real commit commands also write files, and a held command loses that too:
+ * in 2 of 23 trials the agent then committed the memo alone and reported the code as changed.
+ */
+export function unaskedCommitNote(repo: string, session: string, command: string): string {
+  if (!saveNudgeEnabled() || !session.trim()) return "";
+  const targets = memoTargets(repo);
+  if ((targets.decision ?? targets.lesson) === undefined) return "";
+  // This commit brings a wiki page already (exit 1 = staged): nothing to say about it.
+  if (/docs[\\/]wiki[\\/]/.test(command)) return "";
+  if (spawnSync("git", ["-C", repo, "diff", "--cached", "--quiet", "--", "docs/wiki"], { timeout: 5_000 }).status !== 0) return "";
+  return claimCommitMemo(repo, session, JSON.stringify(targets), false) ? fullNote(targets, isRepoKorean(repo), getConfig(repo).files.l0, true) : "";
 }
 
 // ---- the memo as lint sees it ---------------------------------------------------------------

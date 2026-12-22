@@ -6,6 +6,9 @@
 // selected automatic path, after the enrollment gate where possible, and preserves the same silence
 // and JSON-envelope contracts as `src/cli.ts`.
 
+import { homedir } from "node:os";
+import { resolve } from "node:path";
+
 type Payload = Record<string, unknown>;
 
 function valueFlag(name: string): string {
@@ -105,6 +108,7 @@ async function contextHook(repo: string): Promise<void> {
     import("./engine/observe.ts"),
   ]);
   const root = wikiRootFor(target, status.worktree);
+  if (payload?.source === "compact") (await import("./engine/save-nudge.ts")).forgetCommitMemo(root, sessionId);
   const out = buildContext(root);
   if (out && sessionId) recordEmission(root, sessionId, "cold_start", out);
   // The update notice already rides inside `out` for the model; this is the same fact for the
@@ -152,27 +156,24 @@ async function editContextHook(repo: string): Promise<void> {
   const tool = typeof input === "object" && input !== null ? (input as Payload) : {};
   const sessionId = String(payload.session_id ?? "").trim();
   if (!sessionId) return;
+  const target = String(payload.cwd ?? "").trim() || repo || process.cwd();
+  const command = String(tool.command ?? "");
   let filePath = "";
   let bashTargets: string[] | undefined;
+  let commitDir: string | null = null;
   if (payload.tool_name === "Bash") {
-    const { bashWriteTargets } = await import("./engine/bash-writes.ts");
-    bashTargets = bashWriteTargets(String(tool.command ?? ""));
-    if (!bashTargets.length) return;
+    const { bashWriteTargets, commitDirectory } = await import("./engine/bash-writes.ts");
+    bashTargets = bashWriteTargets(command);
+    commitDir = commitDirectory(command);
+    if (!bashTargets.length && commitDir === null) return;
   } else {
     filePath = String(tool.file_path ?? tool.notebook_path ?? "").trim();
     if (!filePath) return;
   }
   const { buildEditRules, editRulesMode } = await import("./engine/edit-rules.ts");
   const mode = editRulesMode();
-  if (mode === "off") return;
-  const target = String(payload.cwd ?? "").trim() || repo || process.cwd();
-  const [{ inspectEnrollment, isEnrolled }, { wikiRootFor }] = await Promise.all([
-    import("./engine/enrollment.ts"),
-    import("./engine/wiki-root.ts"),
-  ]);
-  if (!isEnrolled(target)) return;
-  const root = wikiRootFor(target, inspectEnrollment(target).worktree);
-  const result = await buildEditRules({
+  const root = mode === "off" || bashTargets?.length === 0 ? null : await enrolledRoot(target);
+  const rules = root === null ? null : await buildEditRules({
     root,
     sessionId,
     agentId: String(payload.agent_id ?? "").trim(),
@@ -181,12 +182,37 @@ async function editContextHook(repo: string): Promise<void> {
     cwd: target,
     mode,
   });
-  if (!result) return;
-  // The rules are already marked shown, so delivery comes first; the ledger line is observability.
+  // A denied command does not run, so its commit is told about on the retry.
+  const memo = commitDir === null || rules?.deny ? "" : await commitNote(resolve(target, commitDir.replace(/^~(?=\/|$)/, homedir())), sessionId, command);
+  if (!rules && !memo) return;
+  // Both are already marked shown, so delivery comes first; the ledger line is observability.
   const { preToolUseEnvelope } = await import("./engine/hook-envelope.ts");
-  process.stdout.write(preToolUseEnvelope(result.text, result.deny));
+  process.stdout.write(preToolUseEnvelope([rules?.text, memo].filter(Boolean).join("\n"), rules?.deny ?? false));
+  if (!rules || root === null) return;
   const { recordEmission } = await import("./engine/observe.ts");
-  recordEmission(root, sessionId, "edit_rules", result.text);
+  recordEmission(root, sessionId, "edit_rules", rules.text);
+}
+
+/** The wiki root an automatic hook may read for `dir`, or null when that project is not enrolled. */
+async function enrolledRoot(dir: string): Promise<string | null> {
+  const [{ inspectEnrollment, isEnrolled }, { wikiRootFor }] = await Promise.all([
+    import("./engine/enrollment.ts"),
+    import("./engine/wiki-root.ts"),
+  ]);
+  return isEnrolled(dir) ? wikiRootFor(dir, inspectEnrollment(dir).worktree) : null;
+}
+
+/** The memo note for a commit made in `dir`, which need not be the session's project: that project's
+ *  own wiki decides. It must never cost a commit, so any failure is silence. */
+async function commitNote(dir: string, sessionId: string, command: string): Promise<string> {
+  try {
+    const root = await enrolledRoot(dir);
+    if (root === null) return "";
+    const { unaskedCommitNote } = await import("./engine/commit-memo.ts");
+    return unaskedCommitNote(root, sessionId, command);
+  } catch {
+    return "";
+  }
 }
 
 async function openCodeContext(repo: string): Promise<void> {
