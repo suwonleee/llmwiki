@@ -21,6 +21,10 @@ function repo(): string {
   git("init", "-q");
   git("config", "user.email", "t@example.com");
   git("config", "user.name", "t");
+  // Isolate from the developer's global hooks (see tests/support/git-repo.ts): a machine-level
+  // `core.hooksPath` runs on every fixture commit and can push this test past its timeout.
+  git("config", "core.hooksPath", "/dev/null");
+  git("config", "commit.gpgsign", "false");
   const commit = (file: string, msg: string) => {
     writeFileSync(join(root, file), msg);
     git("add", file);

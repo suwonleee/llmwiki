@@ -44,6 +44,10 @@ function project(): string {
   git("init", "-q");
   git("config", "user.email", "t@example.com");
   git("config", "user.name", "t");
+  // Isolate from the developer's global hooks (see tests/support/git-repo.ts): a machine-level
+  // `core.hooksPath` runs on every fixture commit and can push this test past its timeout.
+  git("config", "core.hooksPath", "/dev/null");
+  git("config", "commit.gpgsign", "false");
   mkdirSync(join(root, "src"), { recursive: true });
   writeFileSync(join(root, "src", "notify.ts"), "export const slackWebhook = process.env.SLACK_URL; // spring-boot style config\n");
   const wiki = join(root, "docs", "wiki", "5_topic");
