@@ -104,6 +104,18 @@ test("check records local, remote and behind-count after origin moves", () => {
   expect(readUpdateCheck(state)).toEqual(rec);
 });
 
+// `git pull` collects what it is about to merge in FETCH_HEAD. A check that wrote there in the same
+// second made the documented upgrade fail: "Cannot fast-forward to multiple branches".
+test("the check leaves FETCH_HEAD to the person's own git pull", () => {
+  const origin = mkOrigin("0.1.0");
+  const clone = cloneOf(origin);
+  bumpOrigin(origin, "0.2.0");
+  const mine = "the person's fetch in progress\n";
+  writeFileSync(join(clone, ".git", "FETCH_HEAD"), mine);
+  expect(checkEngineUpdate(clone, tmp("llmwiki-upd-state-"))).toEqual(expect.objectContaining({ remoteVersion: "0.2.0", behind: 1 }));
+  expect(readFileSync(join(clone, ".git", "FETCH_HEAD"), "utf8")).toBe(mine);
+});
+
 test("notice stays actionable after pull until setup records the installed HEAD", () => {
   const origin = mkOrigin("0.1.0");
   const clone = cloneOf(origin);

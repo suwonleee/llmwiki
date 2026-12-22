@@ -73,6 +73,14 @@ function git(args: string[], cwd: string, timeout = 15_000): string | null {
   }
 }
 
+/** Update the tracking branch and nothing else. `git pull` keeps what it will merge in FETCH_HEAD, so a
+ *  fetch of ours in the same second made the person's own upgrade fail. */
+function fetchMain(clone: string, remote: string, timeout: number): boolean {
+  const run = (...flags: string[]) => spawnSync("git", ["fetch", "--quiet", ...flags, remote, "main"], { cwd: clone, timeout }).status;
+  const status = run("--no-write-fetch-head");
+  return (status === 129 ? run() : status) === 0; // 129: git before 2.29 does not know the flag
+}
+
 function versionOf(text: string | null): string | null {
   if (text === null) return null;
   try {
@@ -151,8 +159,7 @@ export function checkEngineUpdate(clone: string = CLONE_ROOT, stateRoot: string 
     if (!existsSync(stateRoot)) return null;
     if (git(["rev-parse", "--is-inside-work-tree"], clone) !== "true") return null;
     const src = updateSource(clone);
-    const fetch = spawnSync("git", ["fetch", "--quiet", src.remote, "main"], { cwd: clone, timeout: 30_000 });
-    if (fetch.status !== 0) return null;
+    if (!fetchMain(clone, src.remote, 30_000)) return null;
     const local = liveEngineVersion(clone);
     const remote = versionOf(git(["show", `${src.remote}/main:package.json`], clone));
     if (local === null || remote === null) return null;
@@ -450,8 +457,7 @@ export function stageUpstreamSync(clone: string = CLONE_ROOT): UpstreamSync {
     message,
   });
   if (src.base === null) return fail("llmwiki.updateBase is not set — this clone tracks its upstream by history; use git pull");
-  const fetch = spawnSync("git", ["fetch", "--quiet", src.remote, "main"], { cwd: clone, timeout: 60_000 });
-  if (fetch.status !== 0) return fail(`git fetch ${src.remote} main failed`);
+  if (!fetchMain(clone, src.remote, 60_000)) return fail(`git fetch ${src.remote} main failed`);
   const to = git(["rev-parse", "--verify", `${src.remote}/main`], clone);
   if (to === null || !GIT_OID_RE.test(to)) return fail(`${src.remote}/main is not resolvable`);
   if (to === src.base) return { ok: true, from: src.base, to, commits: [], message: "" };
