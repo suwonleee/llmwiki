@@ -94,7 +94,9 @@ function pluginBody(): string {
     rootLine,
   );
   if (body === source) throw new Error(`cannot locate LLMWIKI_ROOT placeholder in ${sourcePath}`);
-  return `// ${OWNER_MARK} source_sha256=${hashFile(sourcePath)}\n${body}`;
+  const pinned = body.replace(/^const BUN = .*$/m, () => `const BUN = Bun.which("bun") ?? ${JSON.stringify(process.execPath)};`);
+  if (pinned === body) throw new Error(`cannot locate the BUN placeholder in ${sourcePath}`);
+  return `// ${OWNER_MARK} source_sha256=${hashFile(sourcePath)}\n${pinned}`;
 }
 
 function commandBody(name: (typeof COMMANDS)[number]): string {

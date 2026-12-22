@@ -24,6 +24,8 @@
 // This adapter is deliberately one file so an API change costs one file (debt containment).
 
 const ROOT = process.env.LLMWIKI_ROOT ?? ""; // absolute path of the llmwiki clone
+// An OpenCode that was not started from a shell can lack Bun on PATH; the installer pins the one it ran with.
+const BUN = Bun.which("bun") ?? "bun";
 
 // Every installed /wiki-* command template opens with this comment (wire-opencode.ts).
 const COMMAND_MARK = "<!-- llmwiki-opencode-managed ";
@@ -164,7 +166,7 @@ function createCore(exec: Exec, directory: string) {
 
 async function server({ $, directory, client }: any) {
   const core = createCore(async (script, args) => {
-    const r = await $`bun ${ROOT}/src/${script}.ts ${args}`.quiet().nothrow();
+    const r = await $`${BUN} ${ROOT}/src/${script}.ts ${args}`.quiet().nothrow();
     return { exitCode: r.exitCode, text: r.text() };
   }, directory);
 
@@ -238,7 +240,7 @@ async function setup(ctx: any) {
   const directory = String(ctx?.location?.directory ?? "");
   const live = new Set<{ kill(): void }>();
   const core = createCore(async (script, args) => {
-    const proc = Bun.spawn(["bun", `${ROOT}/src/${script}.ts`, ...args], {
+    const proc = Bun.spawn([BUN, `${ROOT}/src/${script}.ts`, ...args], {
       stdin: "ignore",
       stdout: "pipe",
       stderr: "ignore",

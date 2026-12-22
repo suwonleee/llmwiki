@@ -75,6 +75,7 @@ const CORE = [
   "hooks/sessionstart-inject.sh",
   "hooks/userpromptsubmit-inject.sh",
   "hooks/pretooluse-inject.sh",
+  "hooks/find-bun.sh",
   "setup.sh",
   "skill/wiki-save.md",
   "skill/wiki-ask.md",

@@ -25,7 +25,7 @@ set +e
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)"
 PROJ="${CLAUDE_PROJECT_DIR:-$PWD}"
-BUN="$(command -v bun)"
+. "$ROOT/hooks/find-bun.sh"
 
 # Plugin-context guard (mirrors userpromptsubmit-inject.sh): when the FULL install is also wired,
 # its own hook already serves this edit — a second copy would gate it twice.

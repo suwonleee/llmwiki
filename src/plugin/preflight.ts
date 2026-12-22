@@ -62,6 +62,7 @@ const REQUIRED: readonly string[] = [
 
   "hooks/sessionstart-inject.sh",
   "hooks/userpromptsubmit-inject.sh",
+  "hooks/find-bun.sh",
   "src/cli.ts",
   "package.json",
   "PLUGIN.md", // the disclosure sheet both manifests point reviewers at

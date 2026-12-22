@@ -26,7 +26,7 @@ set +e
 # ROOT = this clone, resolved from the hook script's own location (path/name-agnostic).
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)"
 PROJ="${CLAUDE_PROJECT_DIR:-$PWD}"
-BUN="$(command -v bun)"
+. "$ROOT/hooks/find-bun.sh"
 
 # Plugin-context guards. CLAUDE_PLUGIN_ROOT is set only when a harness runs this file out of an
 # installed plugin — the clone install reaches here with it unset, so both guards are inert there.
@@ -43,7 +43,7 @@ if [ -n "$CLAUDE_PLUGIN_ROOT" ]; then
   # is indistinguishable from "the plugin does nothing" — a measured first-five-minutes failure,
   # and the only case where this hook speaks on an unenrolled machine.
   if [ -z "$BUN" ]; then
-    echo "[llmwiki] Bun not found — the llmwiki plugin needs Bun (https://bun.sh) on PATH. Wiki injection stays silent until it is installed."
+    echo "[llmwiki] Bun not found — the llmwiki plugin needs Bun (https://bun.sh). Wiki injection stays silent until it is installed."
     exit 0
   fi
   if ! "$BUN" -e 'process.exit(typeof Bun.YAML?.parse === "function" ? 0 : 1)' >/dev/null 2>&1; then

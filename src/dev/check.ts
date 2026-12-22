@@ -17,6 +17,7 @@ const SHELL_FILES = [
   "daemon/autoupdate-schedule.sh",
   "hooks/sessionstart-inject.sh",
   "hooks/userpromptsubmit-inject.sh",
+  "hooks/find-bun.sh",
   "hooks/pretooluse-inject.sh",
 ] as const;
 const FOCUSED_TESTS = [

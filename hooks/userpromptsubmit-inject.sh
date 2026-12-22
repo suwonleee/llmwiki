@@ -24,7 +24,7 @@ set +e
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)"
 PROJ="${CLAUDE_PROJECT_DIR:-$PWD}"
-BUN="$(command -v bun)"
+. "$ROOT/hooks/find-bun.sh"
 
 # Plugin-context guard (mirrors sessionstart-inject.sh): when the FULL install is also wired, its
 # own hook already injects this turn — a second copy from the plugin cache would double every
