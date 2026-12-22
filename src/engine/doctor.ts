@@ -22,6 +22,7 @@ import { EXPIRY_WARN_DAYS, healthReadOnly, pendingPastRetentionReadOnly } from "
 import { effectiveStateRoot, probeStateRoot, planStateMigration } from "./state-dir.ts";
 import { inspectEnrollment } from "./enrollment.ts";
 import { detectConfigDrift } from "./migrate.ts";
+import { pathCommand } from "./path-hint.ts";
 import { isPluginCopy, pluginLeftovers } from "./plugin-copy.ts";
 import { hasInstallReceipt, liveEngineVersion, readUpdateCheck, updateAvailable } from "./update-check.ts";
 import {
@@ -1297,8 +1298,8 @@ export function runDoctor(
               // spelling precisely so they do not depend on it.
               console.log(`  [codex] • \`llmwiki\` (${binDir}) is a /bin/sh launcher — Git Bash only; skills do not need it`);
             } else {
-              console.log(`  [codex] ⚠️ ${binDir} is not on PATH`);
-              console.log(`          export PATH=${shellQuote(binDir)}:"$PATH"`);
+              console.log(`  [codex] ⚠️ ${binDir} is not on PATH. To add it for new terminals:`);
+              console.log(`          ${pathCommand(binDir, HOME).command}`);
               actions += 1;
             }
           }
@@ -1381,8 +1382,8 @@ export function runDoctor(
           if (process.platform === "win32") {
             console.log(`  [opencode] • \`llmwiki\` (${binDir}) is a /bin/sh launcher — Git Bash only; commands do not need it`);
           } else {
-            console.log(`  [opencode] ⚠️ ${binDir} is not on PATH`);
-            console.log(`             export PATH=${shellQuote(binDir)}:"$PATH"`);
+            console.log(`  [opencode] ⚠️ ${binDir} is not on PATH. To add it for new terminals:`);
+            console.log(`             ${pathCommand(binDir, HOME).command}`);
             actions += 1;
           }
         }

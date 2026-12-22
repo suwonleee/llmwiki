@@ -21,10 +21,11 @@ import {
 } from "node:fs";
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { insertAfterFrontmatter } from "../engine/frontmatter.ts";
 import { RETIRED_CODEX_SKILLS } from "../engine/install-history.ts";
 import { CLONE_ROOT, CLONE_ROOT_SHELL, ENGINE_CLI_TOKEN, engineCliCommand, hookCliCommand } from "../engine/paths.ts";
+import { onPath, pathCommand } from "../engine/path-hint.ts";
 import { refuseInPluginCopy } from "../engine/plugin-copy.ts";
 import { envValueOutsideRepoFiles } from "../engine/env-policy.ts";
 import { FRONTMATTER_GATE, SKILL_POLICY_REL, skillPolicyYaml } from "../engine/skill-policy.ts";
@@ -631,9 +632,9 @@ function apply(dryRun: boolean): number {
     // only helps in one of the three shells a Windows user has open.
     console.log(`  [codex] • \`llmwiki\` is a /bin/sh launcher — Git Bash only (add ${BIN_DIR} to its PATH to use it)`);
     console.log(`  [codex]    the installed skills call \`${CLI_INVOCATION}\`, which needs no PATH entry`);
-  } else if (!(process.env.PATH ?? "").split(delimiter).includes(BIN_DIR)) {
-    console.log(`  [codex] ⚠️ add the CLI to PATH before using \`llmwiki\` in a new shell:`);
-    console.log(`          export PATH=${shellQuote(BIN_DIR)}:"$PATH"`);
+  } else if (!onPath(BIN_DIR)) {
+    console.log("  [codex] • `llmwiki` is not on PATH yet. To add it for new terminals:");
+    console.log(`          ${pathCommand(BIN_DIR, HOME).command}`);
   }
   return 0;
 }

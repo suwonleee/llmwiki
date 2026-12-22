@@ -223,14 +223,20 @@ describe("fresh public clone across non-Claude harnesses", () => {
     // One file serves both plugin APIs; OpenCode 1.x calls `default.server`.
     const plugin = (await import(`${pluginPath}?fresh=${Date.now()}`)).default.server as (input: any) => Promise<Record<string, any>>;
     const dollar = (strings: TemplateStringsArray, ...values: unknown[]) => {
-      // The installed adapter runs one template, `bun ${ROOT}/src/${script}.ts ${args}`. Interpolated
-      // paths stay one argv element even when the public clone path contains spaces; the args
-      // array expands to one element per argument, as Bun's shell does.
-      const entrypoint = `${String(values[0])}${strings[1]}${String(values[1])}${strings[2]!.trim()}`;
-      const argv = ["bun", entrypoint];
-      const tail = values[2];
-      if (Array.isArray(tail)) argv.push(...tail.map(String));
-      else if (tail !== undefined) argv.push(String(tail));
+      // As Bun's shell does: only the template's own spaces separate words, so an interpolated path
+      // stays one word even when the public clone path contains spaces, and an array gives one word
+      // per element.
+      const argv = [""];
+      strings.forEach((text, i) => {
+        const [head = "", ...words] = text.split(/\s+/);
+        argv[argv.length - 1] += head;
+        argv.push(...words);
+        if (i >= values.length) return;
+        const [first = "", ...more] = [values[i]].flat().map(String);
+        argv[argv.length - 1] += first;
+        argv.push(...more);
+      });
+      if (argv.at(-1) === "") argv.pop();
       const chain: any = {
         quiet: () => chain,
         nothrow: async () => {

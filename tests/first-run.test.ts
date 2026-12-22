@@ -4,9 +4,9 @@
 // (2026-12-22). The editor-only install is in setup-claude-e2e.test.ts.
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { onPath, pathCommand, spell } from "../src/daemon/path-hint.ts";
+import { onPath, pathCommand, spell } from "../src/engine/path-hint.ts";
 import { hasInstallReceipt } from "../src/engine/update-check.ts";
 import { git, makeGitRepo, tempDir } from "./support/git-repo.ts";
 import { supervisorStubs } from "./support/service-definition.ts";
@@ -41,6 +41,10 @@ describe("putting `llmwiki` on PATH", () => {
   test("an unknown shell or an unusual folder gets the line to add, not a command that may misquote it", () => {
     expect(pathCommand(bin, home, {}, "linux")).toEqual({ how: "add", command: `export PATH="$HOME/.local/bin:$PATH"` });
     expect(pathCommand("/tmp/it's here", home, { SHELL: "/bin/zsh" }, "darwin")).toEqual({ how: "add", command: `export PATH='/tmp/it'"'"'s here':"$PATH"` });
+  });
+  test("nothing prints a line that ends with the terminal any more", () => {
+    for (const file of ["src/daemon/wire-codex.ts", "src/daemon/wire-opencode.ts", "src/daemon/wire-launcher.ts", "src/engine/doctor.ts"])
+      expect(readFileSync(join(ROOT, file), "utf8"), file).not.toContain("export PATH=");
   });
   test("until then the full spelling works in every shell", () => {
     expect(spell(`${bin}/llmwiki`, home)).toBe("~/.local/bin/llmwiki");

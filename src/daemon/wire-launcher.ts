@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 
 import { CLONE_ROOT } from "../engine/paths.ts";
 import { refuseInPluginCopy } from "../engine/plugin-copy.ts";
-import { onPath, pathCommand, spell } from "./path-hint.ts";
+import { onPath, pathCommand, spell } from "../engine/path-hint.ts";
 
 const HOME = process.env.HOME?.trim() || homedir();
 const BIN_DIR = process.env.LLMWIKI_BIN_DIR?.trim() || join(HOME, ".local", "bin");
