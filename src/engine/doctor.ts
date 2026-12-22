@@ -4,7 +4,7 @@
 // per-profile SessionStart hook + slash-command checks, and a --fix path that
 // safely re-registers the SessionStart inject hook (timestamped backup → parse →
 // append → re-parse validation → write).
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, join, relative } from "node:path";
@@ -1002,7 +1002,11 @@ export function runDoctor(
     const unsupervised = watchProcessRunning();
     const r = existsSync(PLIST) ? tryRun(["launchctl", "list"]) : { ok: false, stdout: "", code: 1 };
     if (existsSync(PLIST)) console.log(`  [daemon] ✅ plist installed: ${PLIST}`);
-    if (r.ok && r.stdout.includes(LABEL)) {
+    const other = r.ok && r.stdout.includes(LABEL) ? otherDaemon() : null;
+    if (other !== null) {
+      console.log(`  [daemon] ⚠️ another copy runs under this name: ${other} — ./setup.sh in this clone takes it back`);
+      issues += 1;
+    } else if (r.ok && r.stdout.includes(LABEL)) {
       console.log("  [daemon] ✅ loaded (launchctl)");
     } else if (unsupervised) {
       console.log(
@@ -1417,6 +1421,15 @@ function summary(issues: number, actions: number): number {
   }
   console.log(`  ⚠️ ${issues} issue(s). See above.`);
   return 1;
+}
+
+/** launchd knows one job by the daemon's name. The path of the watch.ts it runs when that is not ours. */
+function otherDaemon(): string | null {
+  const job = tryRun(["launchctl", "print", `gui/${process.getuid?.() ?? 0}/${LABEL}`]);
+  const path = /^\s*(\/.*\/src\/daemon\/watch\.ts)\s*$/m.exec(job.stdout)?.[1];
+  if (!path) return null;
+  const real = (p: string) => { try { return realpathSync(p); } catch { return p; } };
+  return real(path) === real(join(CLONE_ROOT, "src", "daemon", "watch.ts")) ? null : path;
 }
 
 /** A plugin install has no wiring to check. What can be wrong is wiring somebody added to it. */

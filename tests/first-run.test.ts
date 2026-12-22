@@ -94,3 +94,20 @@ describe("init says what to commit", () => {
     expect(init(repo, "en")).not.toContain("Next: commit");
   });
 });
+
+// launchd knows one job by the daemon's name, whichever copy registered it last. Doctor looked only
+// at the name and called a daemon healthy that belonged to another folder (seen on a real machine).
+test.skipIf(process.platform !== "darwin")("doctor says whose daemon runs under the shared name", () => {
+  const home = temp("daemon");
+  const env = isolated(home);
+  mkdirSync(join(home, "Library/LaunchAgents"), { recursive: true });
+  writeFileSync(join(home, "Library/LaunchAgents/com.llmwiki.daemon.plist"), "<plist/>\n");
+  const daemon = (root: string) => {
+    writeFileSync(join(home, "bin/launchctl"), `#!/bin/sh\ncase "$1" in list) printf '7\\t0\\tcom.llmwiki.daemon\\n';; print) printf '\\targuments = {\\n\\t\\t/x/bun\\n\\t\\t%s\\n\\t}\\n' '${root}/src/daemon/watch.ts';; esac\n`, { mode: 0o755 });
+    return spawnSync(process.execPath, [CLI, "doctor", "--harness", "claude"], { encoding: "utf8", env }).stdout;
+  };
+  expect(daemon(ROOT)).toContain("[daemon] ✅ loaded (launchctl)");
+  const other = daemon("/Users/me/old clone");
+  expect(other).toContain("[daemon] ⚠️ another copy runs under this name: /Users/me/old clone/src/daemon/watch.ts");
+  expect(other).not.toContain("✅ loaded");
+});
