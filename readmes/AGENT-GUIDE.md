@@ -22,7 +22,7 @@ Use this block where `docs/wiki/` is committed; if git ignores that folder, leav
 
 This repository's decisions, reasons and past failures live in `docs/wiki/`. People and agents write it together.
 
-- **Before working:** if the request changes behavior, a default, structure or a rule, scan the titles with `ls docs/wiki/3_decision` and `ls docs/wiki/4_insight`, and read only the 1-2 pages that look relevant. Do not full-text search the whole wiki. If the request conflicts with a past decision or incident, say what it was, why, and whether it still holds at the start of your answer.
+- **Before working:** for any request about this project (question, analysis or change), search the wiki titles for its topic words and their synonyms (e.g. `ls -d docs/wiki/*/* | grep -iE 'payment|billing'`) and read only the 1-3 pages that fit. The topic is what the request is about, not how it is phrased. Do not full-text search the whole wiki. If the request conflicts with a past decision or incident, say what it was, why, and whether it still holds at the start of your answer.
 - **When the user asks for a commit:** if this work set a new rule, made a choice with a reason, or hit a failure that must not happen again, write it in `docs/wiki/3_decision/` or `docs/wiki/4_insight/` in 10 lines or fewer and include it in the same commit. Put the conclusion in the file name. If a page on the same topic exists, edit that page instead of adding a new one; for an overturned decision, keep one line with the old decision and why it changed. If the user said to commit only certain files, or nothing is worth keeping, write nothing.
 - Do not reread the conversation or files in order to save. Write only what you already know. Never force-add a file git ignores.
 ```
@@ -42,7 +42,7 @@ This repository's decisions, reasons and past failures live in `docs/wiki/`. Peo
 
 이 저장소의 결정, 이유, 실패 사례는 `docs/wiki/`에 있다. 사람과 에이전트가 함께 쓴다.
 
-- **작업 전:** 동작, 기본값, 구조, 규칙을 바꾸는 요청이면 `ls docs/wiki/3_decision`, `ls docs/wiki/4_insight`로 제목을 훑고 관련 있어 보이는 페이지 1~2개만 읽는다. 위키 전체를 본문 검색하지 않는다. 요청이 과거 결정이나 사고와 어긋나면 그 내용과 이유, 지금도 유효한지를 답의 첫 부분에 알린다.
+- **작업 전:** 이 프로젝트에 관한 요청이면(질문, 분석, 변경 모두) 그 주제어와 동의어로 위키 제목을 찾고(예: `ls -d docs/wiki/*/* | grep -iE '결제|payment'`) 주제에 맞는 페이지 1~3개만 읽는다. 말투가 아니라 다루는 대상이 주제어다. 위키 전체를 본문 검색하지 않는다. 요청이 과거 결정이나 사고와 어긋나면 그 내용과 이유, 지금도 유효한지를 답의 첫 부분에 알린다.
 - **사용자가 커밋을 요청하면:** 이번 작업에서 새로 정한 규칙, 이유가 있는 선택, 다시 겪으면 안 되는 실패가 있을 때 `docs/wiki/3_decision/` 또는 `docs/wiki/4_insight/`에 10줄 이내로 적어 같은 커밋에 넣는다. 파일 이름에 결론을 쓴다. 같은 주제의 페이지가 있으면 새로 만들지 말고 그 페이지를 고치고, 뒤집힌 결정은 이전 내용과 바꾼 이유를 한 줄로 남긴다. 특정 파일만 커밋하라고 했거나 남길 것이 없으면 쓰지 않는다.
 - 저장하려고 대화나 파일을 다시 읽지 않는다. 지금 알고 있는 내용만 적는다. Git이 무시하는 파일은 강제로 추가하지 않는다.
 ```

@@ -56,7 +56,7 @@ codex plugin add llmwiki@llmwiki
 1. **捕获**（自动） — 后台守护进程把每个会话的 transcript 放入队列，与文件夹和终端无关。
 2. **更新**（`/wiki-save`） — 把队列中的新内容追加到项目的日志层：`2_milestone`、`3_decision`、`4_insight`。
 3. **整合**（`/wiki-deep`） — 把日志合并为按概念划分的页面（`5_topic/`），并更新 overview。
-4. **读取**（自动） — 会话开始时给出 L0 和页面指针；每次提问最多给出三个相关指针或摘录；修改受约束的文件之前先给出规则（Claude Code）。
+4. **读取**（自动） — 会话开始时给出 L0 和页面指针；代理按请求的主题在页面标题中查找并阅读，声明了适用请求的页面（`x-llmwiki`）会自动送达；修改受约束的文件之前先给出规则（Claude Code）。
 5. **测验**（`/wiki-quiz`） — 从 wiki 的决定中出间隔重复题，这一步是为人准备的。
 6. **自愈** — `/wiki-save` 通过 `lint` 检查结构；`/wiki-deep` 处理语义审查与缺口。未配置审查提供商时，当前会话可读取 `review-input`，再用 `review-import` 提交建议草案。
 
@@ -82,7 +82,7 @@ transcript 属于智能体，而不属于 llmwiki：
 
 已废弃、cold、过期、来源变更或被报告有误的规则不会自动注入，包括启动上下文中链接的规则。这不会修改已保存的页面，也不会仅因来源改变就判定规则错误；需读取原始资料并复核。
 
-可用 `LLMWIKI_TURN_COMMITS=off` 关闭提交检索，`LLMWIKI_TURN_ABSENT=off` 关闭未找到指定对象的提示，`LLMWIKI_PAGE_CACHE=off` 关闭解析缓存，`LLMWIKI_SAVE_NUDGE=off` 关闭保存提示和提交备忘提示。可选的 `injected` / `injected-feedback` 在明确收尾时记录绑定页面版本的评价；未知为中立，有误的内容通过 `recheck` 依据原始资料复核。
+仅因词语重合就在每次提问时提示页面和提交的功能默认关闭，因为在真实请求中它们大多无关。可用 `LLMWIKI_TURN_PAGES=on` 和 `LLMWIKI_TURN_COMMITS=on` 重新开启。可用 `LLMWIKI_TURN_ABSENT=off` 关闭未找到指定对象的提示，`LLMWIKI_PAGE_CACHE=off` 关闭解析缓存，`LLMWIKI_SAVE_NUDGE=off` 关闭保存提示和提交备忘提示。可选的 `injected` / `injected-feedback` 在明确收尾时记录绑定页面版本的评价；未知为中立，有误的内容通过 `recheck` 依据原始资料复核。
 
 [Andrej Karpathy: LLM wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) · [Open Knowledge Format](https://github.com/GoogleCloudPlatform/open-knowledge-format)
 
@@ -252,7 +252,7 @@ cp llmwiki.config.example.toml llmwiki.config.toml   # 英文，注释详尽
 
 读取在任何 harness 中都可用：
 
-- `bun <clone>/src/cli.ts context <repo>` 输出会话开始时的上下文。`… turn-context <repo>`（钩子 stdin JSON 或 `--prompt`）最多输出三个相关指针，没有把握时保持安静。
+- `bun <clone>/src/cli.ts context <repo>` 输出会话开始时的上下文。`… turn-context <repo>`（钩子 stdin JSON 或 `--prompt`）输出声明适用于此类请求的页面，没有则不输出。
 - Claude Code 会自动接好两个钩子。较新的 Codex 原生运行同样的钩子脚本（`adapters/codex/`）。OpenCode 通过单文件插件注入（`adapters/opencode/`）。
 - 其他 harness 可以在 AGENTS.md 或启动提示中调用同样的命令。
 - 每轮注入是附加功能。会话开始的上下文和 `search` 在任何地方都一样。

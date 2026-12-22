@@ -56,7 +56,7 @@ codex plugin add llmwiki@llmwiki
 1. **キャプチャ**（自動） — バックグラウンドのデーモンが、すべてのセッションのtranscriptをキューに入れます。フォルダやターミナルは問いません。
 2. **更新**（`/wiki-save`） — キューの新しい部分を、プロジェクトのログ層（`2_milestone`、`3_decision`、`4_insight`）に追記します。
 3. **統合**（`/wiki-deep`） — ログを概念ごとのページ（`5_topic/`）にまとめ、overviewを更新します。
-4. **読み取り**（自動） — セッション開始時にL0とページへのポインタ、プロンプトごとに関連ポインタや抜粋を最大3つ、ルールが掛かったファイルの編集前にはそのルール（Claude Code）。
+4. **読み取り**（自動） — セッション開始時にL0とページへのポインタ、エージェントが依頼の主題でページのタイトルを探して読み、対象の依頼を宣言したページ（`x-llmwiki`）は自動で届く。ルールが掛かったファイルの編集前にはそのルール（Claude Code）。
 5. **クイズ**（`/wiki-quiz`） — wikiの決定から作る間隔反復の質問。人のための段階です。
 6. **自己治癒** — `/wiki-save` は構造を `lint` で検査します。`/wiki-deep` は意味のレビューとギャップを扱います。レビュープロバイダーがなければ、現在のセッションで `review-input` を読み、`review-import` で助言案を提出できます。
 
@@ -82,7 +82,7 @@ wikiの知識を作成・変更・削除するのは、コミットか保存を�
 
 廃止・cold・期限切れ・出典変更・誤り報告のあるルールは、開始時の文脈内のリンク先も含め、自動注入しません。保存したページは変更せず、出典が変わっただけで誤りとは判定しません。原資料を確認して再検証します。
 
-関連コミットは `LLMWIKI_TURN_COMMITS=off`、記録内に対象がない旨の案内は `LLMWIKI_TURN_ABSENT=off`、解析キャッシュは `LLMWIKI_PAGE_CACHE=off`、保存の提案とコミットメモの案内は `LLMWIKI_SAVE_NUDGE=off` で無効にできます。任意の `injected` / `injected-feedback` は明示的な締めくくりでページ版ごとの評価を記録します。不明は中立、誤りは `recheck` で原資料から再確認します。
+単語が重なるだけのページやコミットをプロンプトごとに示す機能は、実際の依頼では大半が無関係だったため既定で無効です。`LLMWIKI_TURN_PAGES=on` と `LLMWIKI_TURN_COMMITS=on` で有効にできます。記録内に対象がない旨の案内は `LLMWIKI_TURN_ABSENT=off`、解析キャッシュは `LLMWIKI_PAGE_CACHE=off`、保存の提案とコミットメモの案内は `LLMWIKI_SAVE_NUDGE=off` で無効にできます。任意の `injected` / `injected-feedback` は明示的な締めくくりでページ版ごとの評価を記録します。不明は中立、誤りは `recheck` で原資料から再確認します。
 
 [Andrej Karpathy: LLM wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) · [Open Knowledge Format](https://github.com/GoogleCloudPlatform/open-knowledge-format)
 
@@ -252,7 +252,7 @@ cp llmwiki.config.example.toml llmwiki.config.toml   # 英語・詳しいコメ�
 
 読み取りはどのハーネスでも動きます。
 
-- `bun <clone>/src/cli.ts context <repo>` はセッション開始時のコンテキストを出力します。`… turn-context <repo>`（フックのstdin JSONまたは `--prompt`）は関連ポインタを最大3つ出力し、確信がなければ黙ります。
+- `bun <clone>/src/cli.ts context <repo>` はセッション開始時のコンテキストを出力します。`… turn-context <repo>`（フックのstdin JSONまたは `--prompt`）は、その依頼が対象だと宣言したページを出力し、なければ何も出しません。
 - Claude Codeは2つのフックを自動で配線します。最近のCodexは同じフックスクリプトをネイティブに実行します（`adapters/codex/`）。OpenCodeは1ファイルのプラグインで注入します（`adapters/opencode/`）。
 - その他のハーネスは、AGENTS.mdや起動プロンプトから同じコマンドを呼べます。
 - プロンプトごとの注入は追加機能です。セッション開始時のコンテキストと `search` はどこでも同じです。

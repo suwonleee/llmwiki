@@ -589,20 +589,20 @@ export function renderRuleCategories(lang: "ko" | "en", cfg: WikiConfig = getCon
 }
 
 /**
- * Cold-start rule 1's "scan the titles first", or "" when the config declares neither decisions nor
- * lessons. Unlike a memo's folders (commitMemoTargets) this covers human-gated categories too:
- * confirming a page is a person's job, reading it is not. Names come from a config file and land in
- * a command the agent runs, so anything beyond a plain name is quoted. One command per folder:
- * PowerShell takes a second path for a name filter and lists nothing.
+ * Cold-start rule 1's retrieval step: the agent decides what the request is about and looks for that
+ * among the page titles. Code picked pages by shared words before, and conversational words won
+ * (turncontext.ts); a word list cannot say that 피그마 and figma are one topic, the agent can.
+ *
+ * Every folder is searched, not only decisions: of 87 pages two raters called necessary for real
+ * requests, 72 were milestones or topics (2026-12-22). Questions count too: a rule for changes
+ * alone left the agent to its own search on every "how does this work". Folder names come from
+ * no config here, so nothing from one lands in the command. `-d` with the second `*` keeps the folder
+ * in every line: filtered without it, an answer cited a decision under the wrong folder.
  */
-export function renderRuleTitleScan(lang: "ko" | "en", cfg: WikiConfig = getConfig()): string {
-  const dirs = new Set(["decision", "insight", "lesson"].flatMap((name) => declaredCategories(name, cfg).map((c) => c.dir)));
-  if (!dirs.size) return "";
-  const paths = [...dirs].map((d) => `docs/wiki/${d}`)
-    .map((p) => `\`ls ${/^[\p{L}\p{N}_./-]+$/u.test(p) ? p : `'${p.replaceAll("'", "'\\''")}'`}\``).join(", ");
+export function renderRuleTitleScan(lang: "ko" | "en"): string {
   return lang === "ko"
-    ? `동작·기본값·구조·규칙을 바꾸는 요청이면 ${paths}로 제목을 먼저 훑고 관련 1~2쪽만 읽는다.`
-    : `If a request changes behavior, a default, structure or a rule, first scan titles with ${paths} and read only the 1-2 relevant pages.`;
+    ? "이 프로젝트에 관한 요청이면(질문·분석·변경 모두) 먼저 그 주제어와 동의어로 위키 제목을 찾고(예: `ls -d docs/wiki/*/* | grep -iE '결제|payment'`) 주제에 맞는 1~3쪽만 읽는다. 말투가 아니라 다루는 대상이 주제어다. 맞는 제목이 없으면 `git log --grep`을 보거나 그대로 진행한다."
+    : "For any request about this project (question, analysis or change), first search the wiki titles for its topic words and their synonyms (e.g. `ls -d docs/wiki/*/* | grep -iE 'payment|billing'`) and read only the 1-3 pages that fit. The topic is what the request is about, not how it is phrased. If none fits, try `git log --grep` or just proceed.";
 }
 
 /**

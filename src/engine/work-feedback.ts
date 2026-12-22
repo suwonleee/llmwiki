@@ -118,7 +118,7 @@ export function checkFeedback(root: string) {
           results.push({ receipt: name, query: c.query, status: "invalidated" }); continue;
         }
         const hits = searchWiki(root, c.query, 5);
-        const context = buildTurnContext(root, c.query, "", { affinity: null });
+        const context = buildTurnContext(root, c.query, "", { affinity: null, pages: true });
         const top5 = hits.some(h => `docs/wiki/${h.page.rel}` === c.page);
         const block = context.split(/\n(?=  • )/).find(b => {
           const target = b.split("\n")[0]?.split("→")[1]?.trim();

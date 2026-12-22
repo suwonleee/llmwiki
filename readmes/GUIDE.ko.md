@@ -56,7 +56,7 @@ codex plugin add llmwiki@llmwiki
 1. **캡처** (자동) — 백그라운드 데몬이 모든 세션 transcript를 큐에 넣습니다. 폴더·터미널과 무관합니다.
 2. **업데이트** (`/wiki-save`) — 큐의 새 부분을 프로젝트의 로그층(`2_milestone`, `3_decision`, `4_insight`)에 덧붙입니다.
 3. **통합** (`/wiki-deep`) — 로그를 개념별 페이지(`5_topic/`)로 합치고 overview를 갱신합니다.
-4. **읽기** (자동) — 세션 시작 시 L0와 페이지 포인터, 프롬프트마다 관련 포인터·발췌 최대 3개, 규칙이 걸린 파일을 고치기 전에는 그 규칙(Claude Code).
+4. **읽기** (자동) — 세션 시작 시 L0와 페이지 포인터, 에이전트가 요청의 주제로 페이지 제목을 찾아 읽고, 어떤 요청에 쓰이는지 선언한 페이지(`x-llmwiki`)는 자동으로 전달, 규칙이 걸린 파일을 고치기 전에는 그 규칙(Claude Code).
 5. **퀴즈** (`/wiki-quiz`) — 위키의 결정에서 뽑은 간격 반복 질문. 사람을 위한 단계입니다.
 6. **자가치유** — `/wiki-save`는 구조 lint를 수행합니다. `/wiki-deep`이 의미 리뷰와 갭 큐를 처리합니다. 리뷰 provider가 없으면 현재 세션이 `review-input`을 검토하고 `review-import`로 변경되지 않은 페이지에 결박된 자문 초안을 제출합니다.
 
@@ -67,9 +67,9 @@ codex plugin add llmwiki@llmwiki
 - **내 결정에 대한 내 기억** — `/wiki-quiz`로 유지.
 - 페이지는 raw transcript에서만 만들고, 다른 위키 페이지에서 다시 만들지 않습니다.
 
-위키 발췌와 커밋 메시지는 정해진 턴 예산을 나눠 씁니다. `LLMWIKI_TURN_COMMITS=off`,
-`LLMWIKI_TURN_ABSENT=off`, `LLMWIKI_PAGE_CACHE=off`, `LLMWIKI_SAVE_NUDGE=off`로 각각 커밋 검색,
-주제 기록 없음 안내, 비공개 파싱 캐시, 세션당 한 번의 저장 힌트와 커밋 메모 안내를 끌 수 있습니다.
+단어가 겹친다는 이유로 프롬프트마다 페이지와 커밋을 보여 주던 기능은 기본으로 꺼져 있습니다. 실제 요청에서
+대부분 무관했기 때문입니다. `LLMWIKI_TURN_PAGES=on`, `LLMWIKI_TURN_COMMITS=on`으로 다시 켤 수 있고, 정해진 턴 예산을 나눠 씁니다.
+`LLMWIKI_TURN_ABSENT=off`, `LLMWIKI_PAGE_CACHE=off`, `LLMWIKI_SAVE_NUDGE=off`로 각각 주제 기록 없음 안내, 비공개 파싱 캐시, 세션당 한 번의 저장 힌트와 커밋 메모 안내를 끌 수 있습니다.
 선택형 `injected`/`injected-feedback`은 명시적인 마감 때 페이지 버전에 묶인 자기평가를 남깁니다.
 피드백 누락·판단 불가는 중립이고, 틀린 주장은 `recheck`에서 원자료 근거로 재확인합니다.
 `llmwiki status <repo> --details`로 접힌 정비 상태를 펼쳐 볼 수 있습니다.
@@ -257,7 +257,7 @@ cp llmwiki.config.example.toml llmwiki.config.toml   # 영어 · 주석 상세
 
 읽기는 어느 하네스에서든 동작합니다.
 
-- `bun <clone>/src/cli.ts context <repo>`는 세션 시작 컨텍스트를 출력합니다. `… turn-context <repo>`(훅 stdin JSON 또는 `--prompt`)는 관련 포인터를 최대 3개 출력하고, 확신이 없으면 침묵합니다.
+- `bun <clone>/src/cli.ts context <repo>`는 세션 시작 컨텍스트를 출력합니다. `… turn-context <repo>`(훅 stdin JSON 또는 `--prompt`)는 그런 요청에 쓰인다고 선언한 페이지를 출력하고, 없으면 침묵합니다.
 - Claude Code는 두 훅을 자동 배선합니다. 최신 Codex는 같은 훅 스크립트를 네이티브로 실행합니다(`adapters/codex/`). OpenCode는 파일 하나짜리 플러그인으로 주입합니다(`adapters/opencode/`).
 - 그 밖의 하네스는 AGENTS.md나 시작 프롬프트에서 같은 명령을 부르면 됩니다.
 - 프롬프트별 주입은 추가 기능입니다. 세션 시작 컨텍스트와 `search`는 어디서나 같습니다.

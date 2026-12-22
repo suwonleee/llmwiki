@@ -14,7 +14,7 @@ A project wiki that your coding agent maintains — with quizzes to help you rem
 llmwiki turns coding sessions into a wiki in `docs/wiki/`. Claude Code, Codex and OpenCode can share it, retrieve relevant context in later sessions, and quiz you on past decisions.
 
 - **Remember the work:** save decisions, insights and project context with `/wiki-save`.
-- **Use it next time:** session-start context and per-prompt excerpts; path-specific rules before edits in Claude Code.
+- **Use it next time:** session-start context, then your agent looks up the pages that fit the topic of each request; path-specific rules before edits in Claude Code.
 - **Own the files:** Markdown in git, using Open Knowledge Format (OKF v0.2).
 - **Stay in control:** each project is off until `llmwiki init`; storage and search run locally with Bun and SQLite.
 
@@ -70,7 +70,7 @@ llmwiki --version
 
 `/wiki-save` preserves this session's decisions and refreshes the handoff. Use `/wiki-deep` for backlog, topic consolidation and semantic review. Wiki knowledge is created, changed or deleted only when you ask for a commit or a save. A commit you ask for may carry one memo of 10 lines or fewer, which you review in the diff; a save hint does not authorize a write.
 
-Automatic hooks retrieve context and maintain local state. Related commit messages can supplement wiki excerpts; retired, cold, stale or disputed rules are withheld from automatic rule injection. [Read the workflow and controls](readmes/GUIDE.md#saving-and-retrieval).
+Automatic hooks retrieve context and maintain local state. The agent picks pages by topic, not by words a request happens to share with them; retired, cold, stale or disputed rules are withheld from automatic rule injection. [Read the workflow and controls](readmes/GUIDE.md#saving-and-retrieval).
 
 ## Portable wiki: OKF v0.2
 

@@ -4,6 +4,9 @@ import { join } from "node:path";
 import { tempDir } from "./support/git-repo.ts";
 import { checkFeedback, prepareFeedback, recordFeedback, type FeedbackInput } from "../src/engine/work-feedback.ts";
 import { WikiIndex } from "../src/engine/db.ts";
+// These tools measure page retrieval, so they must work with the per-prompt switch in its default,
+// off. The suite's preload turns it on; undo that here.
+const savedPages = process.env.LLMWIKI_TURN_PAGES;
 let root: string;
 const page = "docs/wiki/3_decision/retries.md";
 let input: FeedbackInput;
@@ -11,6 +14,7 @@ function writePage(body: string) {
   writeFileSync(join(root, page), `---\ntype: Decision\ntitle: Gateway retry policy\ndescription: Gateway retry policy\nstatus: stable\n---\n# Gateway retry policy\n${body}\n`);
 }
 beforeEach(() => {
+  delete process.env.LLMWIKI_TURN_PAGES;
   root = tempDir("feedback-");
   mkdirSync(join(root, "docs/wiki/3_decision"), { recursive: true });
   writePage("Gateway retry policy permits 3 retries.");
@@ -18,7 +22,10 @@ beforeEach(() => {
   const idx = new WikiIndex(root); const db = idx.connect(); idx.indexAll(db); db.close();
   input = { session: "exact-session", cases: [{ query: "Gateway retry policy", page, outcome: "corrected", evidence: ["policy.ts"], required: ["3 retries"], forbidden: ["99 retries"] }] };
 });
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => {
+  if (savedPages !== undefined) process.env.LLMWIKI_TURN_PAGES = savedPages;
+  rmSync(root, { recursive: true, force: true });
+});
 test("immutable session receipt is idempotent and retrieval assertions are replayable", () => {
   expect(recordFeedback(root, input).duplicate).toBe(false);
   expect(recordFeedback(root, input).duplicate).toBe(true);

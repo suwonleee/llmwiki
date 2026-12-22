@@ -329,18 +329,27 @@ test("seeded close-out boundary runs deterministic tail and next-session retriev
       }),
     );
     expect(nextColdStart).toContain("Cobalt ledger restart recovery is the active public-fixture state");
-    const turnContext = mustRun(
-      ["bash", "-c", turnHook],
-      repo,
-      JSON.stringify({
-        hook_event_name: "UserPromptSubmit",
-        session_id: nextSessionId,
-        cwd: repo,
-        prompt: "Where is the cobalt ledger restart record decision?",
-      }),
-    );
-    expect(turnContext).toContain("[llmwiki turn-context]");
-    expect(turnContext).toContain(decisionRel);
+    // The next session finds the saved decision the way its start rule says: by topic, among titles.
+    const search = /`(ls -d docs\/wiki[^`]+)`/.exec(nextColdStart)?.[1] ?? "";
+    expect(search).toMatch(/grep -iE '[^']+'$/);
+    expect(mustRun(["bash", "-c", search.replace(/'[^']+'$/, "'cobalt|ledger'")], repo)).toContain(decisionRel);
+
+    // The prompt alone brings up no page; with the switch on, the installed hook still can.
+    const onPrompt = (session: string, env = "") =>
+      mustRun(
+        ["bash", "-c", `${env}${turnHook}`],
+        repo,
+        JSON.stringify({
+          hook_event_name: "UserPromptSubmit",
+          session_id: session,
+          cwd: repo,
+          prompt: "Where is the cobalt ledger restart record decision?",
+        }),
+      );
+    expect(onPrompt(nextSessionId)).not.toContain(decisionRel);
+    const suggested = onPrompt(`${nextSessionId}-pages`, "LLMWIKI_TURN_PAGES=on ");
+    expect(suggested).toContain("[llmwiki turn-context]");
+    expect(suggested).toContain(decisionRel);
     assertNoHostLeak(scenario);
   } finally {
     rmSync(scenario.scratch, { recursive: true, force: true });

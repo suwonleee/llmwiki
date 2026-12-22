@@ -10,7 +10,8 @@ telemetry, advertising, or analytics. The plugin makes no network requests.
 - Wiki Markdown from the repository you explicitly enroll.
 - Local derived state: the search index, capture queue, emitted page paths and content hashes,
   a bounded Git commit-message cache, and explicit page-use feedback and recheck receipts.
-- Automatic retrieval reads local wiki pages and commit messages. A bounded search of tracked
+- Automatic retrieval reads local wiki pages, and commit messages if you turn that channel on or
+  a question names something the wiki does not. A bounded search of tracked
   files at HEAD can check whether a named subject appears. Private temporary files cache parsed
   wiki pages and retain only prompt hashes and flags for a once-per-session save hint.
 - The incremental, task-relevant portion of session transcripts only when you invoke `wiki-save`
@@ -61,7 +62,7 @@ none is asked for where git ignores the wiki.
 Uninstalling the plugin leaves your Markdown intact; delete the llmwiki state directory if you also
 want to remove derived local state.
 
-Use `LLMWIKI_TURN_COMMITS=off`, `LLMWIKI_TURN_ABSENT=off`, `LLMWIKI_PAGE_CACHE=off`, or
+Use `LLMWIKI_TURN_ABSENT=off`, `LLMWIKI_PAGE_CACHE=off`, or
 `LLMWIKI_SAVE_NUDGE=off` to disable the corresponding retrieval channel, parsing cache, or the save
 hint and commit-memo note.
 Feedback is collected only during explicit close-out. Missing or unknown feedback is neutral.

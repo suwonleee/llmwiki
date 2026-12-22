@@ -143,23 +143,13 @@ test("an alias routes in any letter case", () => {
   expect(domainToDir("unrelated", c)).toBe("1_work");
 });
 
-// Reading is not writing: a category a person confirms is read like any other, and a config that
-// failed to load still leaves folders worth scanning.
-test("the title scan names every configured decision and lesson folder, human-gated ones included", () => {
-  for (const [cfg, ls] of [
-    [defaults(), "`ls docs/wiki/3_decision`, `ls docs/wiki/4_insight`"],
-    [withCategories(["1_work", "work", "model"], ["2_vote", "decision", "human"], ["3_check", "insight", "human"]), "`ls docs/wiki/2_vote`, `ls docs/wiki/3_check`"],
-    [withCategories(["1_work", "work", "model"], ["2_adr", "decision", "model"], ["3_seen", "insight", "human"], ["4_lesson", "lesson", "model"]), "`ls docs/wiki/2_adr`, `ls docs/wiki/3_seen`, `ls docs/wiki/4_lesson`"],
-    [withCategories(["1_notes", "memo", "model", ["Decision", "lesson"]]), "`ls docs/wiki/1_notes`"],
-    [withCategories(["2_notes", "memo", "model", ["decision"]], ["1_vote", "decision", "human"]), "`ls docs/wiki/2_notes`, `ls docs/wiki/1_vote`"],
-    [{ ...defaults(), error: "broken" }, "`ls docs/wiki/3_decision`, `ls docs/wiki/4_insight`"],
-    // the name lands in a command the agent runs
-    [withCategories(["1_work", "work", "model"], ["my decisions; echo it's", "decision", "model"]), "`ls 'docs/wiki/my decisions; echo it'\\''s'`"],
-  ] as const) for (const lang of ["ko", "en"] as const) expect(renderRuleTitleScan(lang, cfg)).toContain(ls);
-});
-
-test("without a decision or lesson category there is no title scan", () => {
-  for (const lang of ["ko", "en"] as const) expect(renderRuleTitleScan(lang, withCategories(["1_work", "work", "model"]))).toBe("");
+// The agent looks for the topic; the rule gives it one command that covers every folder, whatever a
+// config calls them, and says that phrasing is not a topic.
+test("the title scan searches all titles by topic, for questions as well as changes", () => {
+  for (const [lang, clauses] of [
+    ["ko", ["질문·분석·변경 모두", "주제어와 동의어로 위키 제목을 찾고", "`ls -d docs/wiki/*/* | grep -iE ", "주제에 맞는 1~3쪽만 읽는다", "말투가 아니라 다루는 대상이 주제어다", "그대로 진행한다"]],
+    ["en", ["question, analysis or change", "search the wiki titles for its topic words and their synonyms", "`ls -d docs/wiki/*/* | grep -iE ", "read only the 1-3 pages that fit", "not how it is phrased", "just proceed"]],
+  ] as const) for (const clause of clauses) expect(renderRuleTitleScan(lang), `${lang}: ${clause}`).toContain(clause);
 });
 
 const SAVE_ONLY = {

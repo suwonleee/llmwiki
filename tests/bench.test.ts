@@ -1,11 +1,17 @@
 // P0-1a: deterministic retrieval benchmark — golden-set loading, seeded split, scoring.
-import { test, expect, describe, beforeEach, afterEach } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { searchWiki } from "../src/engine/page-rank.ts";
 import { WikiIndex } from "../src/engine/db.ts";
 import { loadQueries, ensureSplit, hitAtK, runBench, benchDir, toBenchBaseline } from "../src/engine/bench.ts";
+
+// These tools measure page retrieval, so they must work with the per-prompt switch in its default,
+// off. The suite's preload turns it on; undo that here.
+const savedPages = process.env.LLMWIKI_TURN_PAGES;
+beforeEach(() => void delete process.env.LLMWIKI_TURN_PAGES);
+afterEach(() => void (savedPages !== undefined && (process.env.LLMWIKI_TURN_PAGES = savedPages)));
 
 describe("bench", () => {
   let root: string;

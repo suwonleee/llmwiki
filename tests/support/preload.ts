@@ -44,6 +44,11 @@ if (!process.env.LLMWIKI_EDITRULES_TMPDIR || !insideTempRoot(process.env.LLMWIKI
   process.env.LLMWIKI_EDITRULES_TMPDIR = mkdtempSync(join(tmpdir(), "llmwiki-test-editrules-"));
 }
 
+// Pages and commits picked by shared words are off by default (tests/turn-topic-only.test.ts pins
+// that). The tests of the machinery behind the two switches run with them on.
+process.env.LLMWIKI_TURN_PAGES ??= "on";
+process.env.LLMWIKI_TURN_COMMITS ??= "on";
+
 type Options = { env?: unknown } | undefined;
 const withLiveEnv = <T extends Options>(opts: T): T =>
   opts && opts.env !== undefined ? opts : ({ ...(opts ?? {}), env: process.env } as T);

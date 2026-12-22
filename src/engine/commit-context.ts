@@ -5,7 +5,12 @@
 // project wiki (22 questions, same 1,600-char budget): wiki alone delivered 24% of the needed
 // facts, wiki + commit messages 75% (the question set favoured commits; on the older 10 questions
 // both sources tied at 36%). Sealed test across 7 repositories (2026-10-19): commit-only answers
-// 1/36 → 30/36, wiki facts unchanged or better. On by default; `LLMWIKI_TURN_COMMITS=off` disables.
+// 1/36 → 30/36, wiki facts unchanged or better.
+//
+// Those were questions about recorded facts. On requests a person really typed it adds noise: of
+// 79 commits shown for 64 requests, two blind raters both found a use for 14 and none for 58
+// (2026-12-22). Off by default; `LLMWIKI_TURN_COMMITS=on` enables it. The start-of-session rule
+// sends the agent to `git log --grep` with topic words instead.
 //
 // Read-only and fail-safe: one bounded `git log`, no state, no index. Ranked by the wiki's own
 // scorer so a commit qualifies under the same evidence rules as a page.
@@ -21,9 +26,9 @@ const RELEVANCE_FLOOR = 1.5; // same scale as the wiki gate in turncontext.ts
 const MIN_BLOCK_CHARS = 120;
 const CACHE_FILE = "commit-log.json";
 
-/** On unless `LLMWIKI_TURN_COMMITS=off`. */
+/** Off unless `LLMWIKI_TURN_COMMITS=on`. */
 export function commitsEnabled(): boolean {
-  return (process.env.LLMWIKI_TURN_COMMITS ?? "").trim().toLowerCase() !== "off";
+  return (process.env.LLMWIKI_TURN_COMMITS ?? "").trim().toLowerCase() === "on";
 }
 
 export type CommitHit = { sha: string; date: string; subject: string; body: string; subjectTerms?: number; strength?: number };

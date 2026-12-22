@@ -1,9 +1,20 @@
 // Harness-neutral per-turn context builder — the fine-grained sibling of
 // the cold-start read loop (context.ts).
 //
-// Given the user's just-submitted prompt, deterministically surface AT MOST a few wiki-page
-// POINTERS (title → path) whose content lexically matches the prompt, each followed by a short
-// EXCERPT of the page. Any harness that can run a command on prompt submission injects the stdout:
+// Given the user's just-submitted prompt, deterministically surface AT MOST a few wiki pages
+// (title → path), each followed by a short EXCERPT. By default only pages whose author declared
+// what they are for (`x-llmwiki` rule · recall), when the prompt names them by that declaration,
+// their title or a tag.
+//
+// Picking pages by the words a prompt shares with them is off unless LLMWIKI_TURN_PAGES=on.
+// Measured 2026-12-22 on 64 requests one person really typed, judged blind: 22% of the pages were
+// any use, the needed page came up for 6 of 27 requests, and requests typed in OTHER projects got
+// pages 87-90% of the time in each of three wikis. Conversational words are rare in a wiki, so
+// rarity weighs them above the topic, and they match wherever a page quotes someone. No threshold
+// separated the two. What a request is about is a question of meaning, so the agent answers it:
+// the start-of-session rule has it look for the topic among the page titles
+// (config.renderRuleTitleScan), at no cost to the other turns.
+// Any harness that can run a command on prompt submission injects the stdout:
 //   Claude Code / Codex → UserPromptSubmit hook (stdin JSON carries {prompt, session_id, cwd})
 //   OpenCode            → plugin (experimental.chat.system.transform) shelling out to the CLI
 //
@@ -108,6 +119,16 @@ const SOURCE_CHANGED_WARN = {
   en: "⚠ cited source changed after this was written — verify against current code before relying on it",
   ko: "⚠ 작성 후 인용 소스가 바뀜 — 현재 코드로 확인한 뒤 사용",
 };
+
+/** `LLMWIKI_TURN_PAGES=on` → also pages that merely share words with the prompt. The tools that
+ *  measure that ranking (bench · work-feedback) ask for it with `opts.pages` whatever the switch. */
+export function sharedWordPagesEnabled(): boolean {
+  return (process.env.LLMWIKI_TURN_PAGES ?? "").trim().toLowerCase() === "on";
+}
+
+// A harness reports its own background work through the same hook as a person's message. It has no
+// topic, and its task ids read like names the project never mentions.
+const HARNESS_NOTICE = /^\s*(?:\[SYSTEM NOTIFICATION\b|<task-notification>)/;
 
 /** `LLMWIKI_TURN_EXCERPT=off` → the pointer-only block; anything else (including unset) → excerpts. */
 export function excerptEnabled(): boolean {
@@ -527,8 +548,9 @@ export function buildTurnContext(
   repo: string,
   prompt: string,
   sessionId = "",
-  opts: { affinity?: AffinityFile | null; forgets?: boolean } = {},
+  opts: { affinity?: AffinityFile | null; forgets?: boolean; pages?: boolean } = {},
 ): string {
+  if (HARNESS_NOTICE.test(prompt ?? "")) return "";
   // Hook adapters retain their enrollment gate. No transcript reads or project-state writes.
   // Reserve the reminder before retrieval so it never pushes a turn over the shared cap.
   const hint = turnNote(repo, prompt ?? "", sessionId, opts.forgets);
@@ -544,7 +566,7 @@ function recordsTurnContext(
   repo: string,
   prompt: string,
   sessionId = "",
-  opts: { affinity?: AffinityFile | null } = {},
+  opts: { affinity?: AffinityFile | null; pages?: boolean } = {},
   maxChars = TURN_MAX_CHARS,
 ): string {
   const absent = absentEnabled(), commits = commitsEnabled();
@@ -564,12 +586,13 @@ function recordsTurnContext(
     // whenever three excerpts filled the turn.
     const strong = hits.length > 0 && (hits[0]!.subjectTerms ?? 0) >= COMMIT_STRONG_SUBJECT_TERMS;
     wiki = wikiTurnContext(repo, prompt, sessionId, opts, seen, strong ? maxChars - COMMIT_RESERVE_CHARS : maxChars);
-    if (absent) {
+    const named = absent ? writtenNames(prompt ?? "") : [];
+    if (named.length) {
       // A question about something this project never mentions gets that fact, not near-miss
       // pages; an instruction may name what it is about to create, so it keeps the pages.
       const pages = seen.pages ?? loadWikiPages(repo);
       const inWiki = (t: string) => pages.some((p) => p.identity.includes(t) || p.trigger.includes(t) || p.body.includes(t));
-      const unknown = writtenNames(prompt ?? "").filter((t) => !inWiki(t.toLowerCase()));
+      const unknown = named.filter((t) => !inWiki(t.toLowerCase()));
       if (unknown.length) {
         log ??= readLog(repo);
         const names = absentNames(repo, unknown, inWiki, log.map((c) => `${c.subject}\n${c.body}`).join("\n"));
@@ -602,7 +625,7 @@ function wikiTurnContext(
   repo: string,
   prompt: string,
   sessionId: string,
-  opts: { affinity?: AffinityFile | null },
+  opts: { affinity?: AffinityFile | null; pages?: boolean },
   seen: { pages?: WikiPage[] } = {},
   maxChars = TURN_MAX_CHARS,
 ): string {
@@ -661,6 +684,8 @@ function wikiTurnContext(
     const curSet = new Set([...terms, ...subFloor].map((t) => t.toLowerCase()));
     const wikiPages = loadWikiPages(root, cfg, l0Basenames);
     seen.pages = wikiPages; // the extra channels reuse this read instead of walking the wiki again
+    const anyPage = opts.pages ?? sharedWordPagesEnabled();
+    if (!anyPage && !wikiPages.some((p) => p.trigger)) return "";
     // Retired knowledge is never pushed (okf.ts isRetired). Withheld, not demoted: a `deprecated`
     // mark still let 27% of runs follow the stale page (okf-skills, measured). It still counts
     // toward rarity below — it is part of the wiki, just not an answer.
@@ -687,6 +712,8 @@ function wikiTurnContext(
           cur: [...r.terms].filter((t) => curSet.has(t)).length,
           currentRelevance: currentRanks.get(r.page.rel)?.relevance ?? 0,
           currentCoverage: currentRanks.get(r.page.rel)?.coverage ?? 0,
+          // declares a trigger, and the prompt names the page: by that trigger, its title or a tag
+          declared: r.page.trigger !== "" && [...(currentRanks.get(r.page.rel)?.idTerms ?? [])].some((t) => curSet.has(t)),
           rule: r.page.rule,
           relevance: r.relevance,
           coverage: r.coverage,
@@ -700,7 +727,7 @@ function wikiTurnContext(
     // relevant Korean prompts 1/7 → 5/7, filler 0/5 → 1/5. Relevance only ORDERS what passed.
     // Page affinity (affinity.ts) is a bounded correction applied AFTER the gate: it can reorder
     // near-ties among pages that already earned a place on relevance, never admit one that did not.
-    let pages = [...byPage.entries()].filter(([, e]) => e.cur >= 1 && e.currentCoverage >= 2 && e.currentRelevance >= floor);
+    let pages = [...byPage.entries()].filter(([, e]) => (anyPage || e.declared) && e.cur >= 1 && e.currentCoverage >= 2 && e.currentRelevance >= floor);
     const affinity = pages.length < 2 ? null : opts.affinity !== undefined ? opts.affinity : loadAffinity(repo);
     const top = pages.reduce((m, [, e]) => Math.max(m, e.relevance), 0) || 1;
     // Relevance is rescaled so the best page scores 10: affinity's bounded shift keeps the

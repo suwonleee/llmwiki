@@ -57,7 +57,7 @@ guide = "lesson"
 
   expect(cs).toContain("1_goal"); // custom category surfaced in the operating rules
   expect(cs).not.toContain("1_direction"); // stock category must NOT leak in
-  expect(cs).toContain("`ls docs/wiki/2_lesson`"); // the title scan names this repo's folders
+  expect(cs).toContain("`ls -d docs/wiki/*/* | grep"); // the title search covers whatever folders there are
 });
 
 test("a stock repo in the same process still shows the historical dirs (no cross-repo leak)", () => {

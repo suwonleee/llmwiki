@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -25,6 +25,12 @@ afterEach(() => {
   resetEnrollmentCache();
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
+
+// These tools measure page retrieval, so they must work with the per-prompt switch in its default,
+// off. The suite's preload turns it on; undo that here.
+const savedPages = process.env.LLMWIKI_TURN_PAGES;
+beforeEach(() => void delete process.env.LLMWIKI_TURN_PAGES);
+afterEach(() => void (savedPages !== undefined && (process.env.LLMWIKI_TURN_PAGES = savedPages)));
 
 describe("deterministic scale benchmark", () => {
   test("declares the public 10, 100, and 1000 page tiers", () => {

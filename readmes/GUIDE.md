@@ -56,7 +56,7 @@ The loop has six stages. Two run on their own; the rest are one command each.
 1. **Capture** (automatic) — a background daemon queues every session transcript, in any folder or terminal.
 2. **Update** (`/wiki-save`) — new parts of the queue are appended to the project's log layer: `2_milestone`, `3_decision`, `4_insight`.
 3. **Consolidate** (`/wiki-deep`) — the log is merged into one page per concept in `5_topic/`; overview updates also belong to this pass.
-4. **Read** (automatic) — session start gets L0 and page pointers; each prompt gets up to three related pointers or excerpts; an edit to a governed file gets its rule first (Claude Code).
+4. **Read** (automatic) — session start gets L0 and page pointers; the agent then searches page titles for the topic of each request; a page that declares which requests it is for (`x-llmwiki`) arrives by itself; an edit to a governed file gets its rule first (Claude Code).
 5. **Quiz** (`/wiki-quiz`) — spaced-repetition questions for you, drawn from the wiki's decisions.
 6. **Self-healing** — `/wiki-save` runs structural `lint`; `/wiki-deep` reviews meaning and works the gap queue. Without a review provider, the current session uses `review-input` and `review-import` to submit an advisory draft bound to unchanged pages.
 
@@ -67,8 +67,9 @@ Who does what:
 - **Your memory of your decisions** — kept fresh by `/wiki-quiz`.
 - Pages are derived only from raw transcripts, never from other wiki pages.
 
-Wiki excerpts and commit messages share a fixed per-turn budget. Disable commit retrieval with
-`LLMWIKI_TURN_COMMITS=off`, absent-subject notes with `LLMWIKI_TURN_ABSENT=off`, the private parsing
+Pages and commits are no longer suggested on every prompt because they share words with it: on real
+requests most of those suggestions were unrelated. `LLMWIKI_TURN_PAGES=on` and
+`LLMWIKI_TURN_COMMITS=on` bring them back within a fixed per-turn budget. Disable absent-subject notes with `LLMWIKI_TURN_ABSENT=off`, the private parsing
 cache with `LLMWIKI_PAGE_CACHE=off`, or the one-time save hint and the commit-memo
 note with `LLMWIKI_SAVE_NUDGE=off`.
 Optional `injected`/`injected-feedback` commands collect version-bound self-assessments during
@@ -261,7 +262,7 @@ The generative pass (`autoupdate`, `review`) is **off until you enable it**.
 
 Reading works in any harness:
 
-- `bun <clone>/src/cli.ts context <repo>` prints the session-start context. `… turn-context <repo>` (hook stdin JSON or `--prompt`) prints up to three related pointers, and stays silent unless confident.
+- `bun <clone>/src/cli.ts context <repo>` prints the session-start context. `… turn-context <repo>` (hook stdin JSON or `--prompt`) prints pages that declare themselves for such a request, and is silent otherwise.
 - Claude Code wires both hooks. Recent Codex runs the same hook scripts natively (`adapters/codex/`). OpenCode injects through a one-file plugin (`adapters/opencode/`).
 - Any other harness can call the same commands from AGENTS.md or a startup prompt.
 - Per-prompt injection is an extra. The session-start context and `search` work the same everywhere.

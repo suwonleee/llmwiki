@@ -24,7 +24,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { buildContext } from "../src/engine/context.ts";
 import { ensureSkeleton } from "../src/engine/update.ts";
-import { _resetForTests } from "../src/engine/config.ts";
+import { _resetForTests, renderRuleTitleScan } from "../src/engine/config.ts";
 import { resetEnrollmentCache } from "../src/engine/enrollment.ts";
 import { enrollRepo, makeGitRepo } from "./support/git-repo.ts";
 import { buildTurnContext } from "../src/engine/turncontext.ts";
@@ -89,19 +89,19 @@ test("Korean rules authorize wiki authoring by a commit request or an explicit s
   expect(cs).toContain("llmwiki conventions");
 });
 
-// Trials with requests that contradict a past decision: every miss was one whose page the per-prompt
-// search had not found. Scanning the titles first is what the paste-in guide adds, so rule 1 says it
-// too, ahead of the sentence that tells what to do with a conflict.
-test("rule 1 scans decision and lesson titles before a change, then surfaces a conflict", () => {
-  for (const [lang, scan, conflict] of [
-    ["en", "first scan titles with `ls docs/wiki/3_decision`, `ls docs/wiki/4_insight` and read only the 1-2 relevant pages.", "If a request conflicts"],
-    ["ko", "동작·기본값·구조·규칙을 바꾸는 요청이면 `ls docs/wiki/3_decision`, `ls docs/wiki/4_insight`로 제목을 먼저 훑고 관련 1~2쪽만 읽는다.", "요청이 위키의 결정·실패와 어긋나면"],
-  ] as const) {
+// The rule for changes only ("scan decisions and insights") left out most of what requests need: of
+// the pages two raters called necessary, 83% were milestones or topics, and most requests were
+// questions. On 20 unseen real requests an agent read a needed page 7 times without llmwiki, 28 of
+// 40 times with page suggestions on every prompt, 30 of 40 with this rule alone (2026-12-22).
+test("rule 1 has the agent find the topic among the titles, then surfaces a conflict", () => {
+  for (const lang of ["en", "ko"] as const) {
     process.env.LLMWIKI_LANG = lang;
     const repo = mkRepo();
     ensureSkeleton(repo);
     const rule1 = buildContext(repo).split("\n").find((l) => l.startsWith("1) ")) ?? "";
-    expect(rule1, lang).toContain(`${scan} ${conflict}`);
+    const at = [renderRuleTitleScan(lang), lang === "en" ? "Read the relevant section before using" : "관련 절을 Read하고", lang === "en" ? "If a request conflicts" : "요청이 위키의 결정·실패와 어긋나면"].map((s) => rule1.indexOf(s));
+    expect(at.every((x) => x > 0), lang).toBe(true);
+    expect([...at].sort((a, b) => a - b), lang).toEqual(at);
   }
 });
 
@@ -122,8 +122,9 @@ test("rule 1 surfaces a conflict with a recorded decision or failure before chan
 // lines: a budget that only added those up let eight extra header characters through. The pre-memo
 // sizes were measured on the same stock skeleton, minus what differs per machine (the repository
 // path, and the notice telling a changed clone to re-run setup.sh). The ceiling was 250 until rule 1
-// also had to say "scan the titles first" (2026-12-22).
-test("the whole cold start stays within 400 bytes of its pre-memo size", () => {
+// also had to say how to find the topic's pages (2026-12-22). That sentence replaced suggestions on
+// every prompt, 2.4 KB each on average.
+test("the whole cold start stays within 470 bytes of its pre-memo size", () => {
   for (const [lang, before] of [["ko", 1199], ["en", 1098]] as const) {
     process.env.LLMWIKI_LANG = lang;
     const repo = mkRepo();
@@ -131,7 +132,7 @@ test("the whole cold start stays within 400 bytes of its pre-memo size", () => {
     const text = buildContext(repo).split("\n").filter((l) => !l.includes("setup.sh")).join("\n")
       .replaceAll(realpathSync(repo), "<repo>").replaceAll(repo, "<repo>");
     expect(text).toContain("<repo>/docs/wiki/");
-    expect(Buffer.byteLength(text), lang).toBeLessThanOrEqual(before + 400);
+    expect(Buffer.byteLength(text), lang).toBeLessThanOrEqual(before + 470);
   }
 });
 

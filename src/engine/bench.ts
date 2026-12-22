@@ -306,7 +306,7 @@ export function runBench(
   let labelled = 0;
   try {
     for (const q of selected) {
-      const tc = buildTurnContext(root, q.question, "", { affinity: null }); // no sessionId → no dedup state; pinned affinity → deterministic
+      const tc = buildTurnContext(root, q.question, "", { affinity: null, pages: true }); // no sessionId → no dedup state; pinned affinity → deterministic
       turnBytes.push(Buffer.byteLength(tc, "utf-8"));
       if (q.must_refuse) {
         nRefusal += 1;
