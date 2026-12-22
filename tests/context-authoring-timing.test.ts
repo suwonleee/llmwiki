@@ -11,8 +11,15 @@
 // the long form duplicated the /wiki-save skill). What the cold start owes a session is now
 // pinned as three CLAUSES, not one sentence — deferral, the prohibition, and the exception —
 // plus the route to the detail. The detail itself is pinned where it moved to: the skill.
+//
+// 2026-12-22: the user widened the authorization. A commit request now also permits one short wiki
+// memo in that same commit: save-only authorization left the wiki almost unwritten, and a memo is
+// reviewed in the diff like code. The two authorization tests below therefore pin "a commit
+// request OR a save" where they used to pin "an explicit save" alone. "A suggestion is not
+// authorization" is unchanged. What the memo looks like is not here: trials showed a rule read at
+// session start no longer acting at commit time, so it rides the commit turn (commit-memo.test.ts).
 import { test, expect, afterEach } from "bun:test";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { buildContext } from "../src/engine/context.ts";
@@ -41,14 +48,15 @@ afterEach(() => {
   for (const d of tmps.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-test("English rules require explicit authorization for wiki authoring", () => {
+test("English rules authorize wiki authoring by a commit request or an explicit save only", () => {
   process.env.LLMWIKI_LANG = "en";
   const repo = mkRepo();
   ensureSkeleton(repo);
   const cs = buildContext(repo);
 
-  expect(cs).toContain("only when the user explicitly requests");
-  expect(cs).toContain("Do not create, edit, or delete wiki knowledge");
+  expect(cs).toContain("Create, edit, or delete wiki knowledge only when the user asks for a commit or a save");
+  expect(cs).toContain("For a commit, write only the short memo described in that turn");
+  expect(cs).toContain("only when running a save command");
   expect(cs).toContain("/wiki-save");
   expect(cs).toContain("/wiki-deep");
   expect(cs).toContain("A suggestion is not authorization");
@@ -66,18 +74,65 @@ test("the close-out detail the cold start defers to lives in the wiki-save skill
   }
 });
 
-test("Korean rules require explicit authorization for wiki authoring", () => {
+test("Korean rules authorize wiki authoring by a commit request or an explicit save only", () => {
   process.env.LLMWIKI_LANG = "ko";
   const repo = mkRepo();
   ensureSkeleton(repo);
   const cs = buildContext(repo);
 
-  expect(cs).toContain("사용자가 명시적으로 요청한 경우에만");
-  expect(cs).toContain("위키 지식을 만들거나 수정하거나 삭제하지 않는다");
+  expect(cs).toContain("위키 지식은 사용자가 커밋이나 저장(/wiki-save, /wiki-deep 등)을 요청했을 때만 만들거나 고치거나 지운다");
+  expect(cs).toContain("커밋 요청에는 그 턴에 안내되는 짧은 메모만 쓴다");
+  expect(cs).toContain("저장 명령을 쓸 때만");
   expect(cs).toContain("/wiki-save");
   expect(cs).toContain("/wiki-deep");
   expect(cs).toContain("제안만으로는 허가되지 않는다");
   expect(cs).toContain("llmwiki conventions");
+});
+
+// Trials with requests that contradict a past decision: every miss was one whose page the per-prompt
+// search had not found. Scanning the titles first is what the paste-in guide adds, so rule 1 says it
+// too, ahead of the sentence that tells what to do with a conflict.
+test("rule 1 scans decision and lesson titles before a change, then surfaces a conflict", () => {
+  for (const [lang, scan, conflict] of [
+    ["en", "first scan titles with `ls docs/wiki/3_decision`, `ls docs/wiki/4_insight` and read only the 1-2 relevant pages.", "If a request conflicts"],
+    ["ko", "동작·기본값·구조·규칙을 바꾸는 요청이면 `ls docs/wiki/3_decision`, `ls docs/wiki/4_insight`로 제목을 먼저 훑고 관련 1~2쪽만 읽는다.", "요청이 위키의 결정·실패와 어긋나면"],
+  ] as const) {
+    process.env.LLMWIKI_LANG = lang;
+    const repo = mkRepo();
+    ensureSkeleton(repo);
+    const rule1 = buildContext(repo).split("\n").find((l) => l.startsWith("1) ")) ?? "";
+    expect(rule1, lang).toContain(`${scan} ${conflict}`);
+  }
+});
+
+test("rule 1 surfaces a conflict with a recorded decision or failure before changing anything", () => {
+  for (const [lang, clause] of [
+    ["en", "If a request conflicts with a decision or failure in the wiki, open your answer with what it says, why, and whether it still holds, before changing anything."],
+    ["ko", "요청이 위키의 결정·실패와 어긋나면 바꾸기 전에 내용·이유와 지금도 유효한지를 답의 첫 부분에 알린다."],
+  ] as const) {
+    process.env.LLMWIKI_LANG = lang;
+    const repo = mkRepo();
+    ensureSkeleton(repo);
+    const rule1 = buildContext(repo).split("\n").find((l) => l.startsWith("1) "));
+    expect(rule1, lang).toContain(clause);
+  }
+});
+
+// Every session pays for the WHOLE cold start, so the ceiling is on all of it, not on the two rule
+// lines: a budget that only added those up let eight extra header characters through. The pre-memo
+// sizes were measured on the same stock skeleton, minus what differs per machine (the repository
+// path, and the notice telling a changed clone to re-run setup.sh). The ceiling was 250 until rule 1
+// also had to say "scan the titles first" (2026-12-22).
+test("the whole cold start stays within 400 bytes of its pre-memo size", () => {
+  for (const [lang, before] of [["ko", 1199], ["en", 1098]] as const) {
+    process.env.LLMWIKI_LANG = lang;
+    const repo = mkRepo();
+    ensureSkeleton(repo);
+    const text = buildContext(repo).split("\n").filter((l) => !l.includes("setup.sh")).join("\n")
+      .replaceAll(realpathSync(repo), "<repo>").replaceAll(repo, "<repo>");
+    expect(text).toContain("<repo>/docs/wiki/");
+    expect(Buffer.byteLength(text), lang).toBeLessThanOrEqual(before + 400);
+  }
 });
 
 test("read injection leaves answered review items and all saved knowledge unchanged", async () => {

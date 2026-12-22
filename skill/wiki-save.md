@@ -13,7 +13,7 @@ Two layers: the **log** (`2_milestone`·`3_decision`·`4_insight` — one immuta
 ## ★ Execution rules
 - **Custom conventions**: if a team `llmwiki.config.toml` (or a per-repo `configs/*.toml`) is active (check: `llmwiki config <repo>` shows a non-default source), run `llmwiki conventions <repo>` FIRST and follow ITS category table (dirs · types · review gates) over any category names written below and in any `--section` output.
 - **Inline, warm** — no sub-agent delegation (context is quality). A subagent asked for a long document WRITES it to a scratchpad file and returns only the path (inline return only if that file is missing/empty).
-- **This is the write moment**: cold-start rule 3 defers ALL mid-session page-writing to here, so sweep the WHOLE session.
+- **Write moment**: only a commit memo (cold-start rule 2) comes earlier — leave a page it revised as is (earlier body: git history); sweep the WHOLE session.
 - **Standalone CLI engine** — only `bun ~/llmwiki/src/cli.ts` (`llmwiki` below) + `<repo>/docs/wiki/`; no other wiki/MCP tools.
 - **Routine judgment by the strong model, only direction by the human**: classification, grounding checks, topic merges, and decision/insight confirmation are decided *directly* as `status: stable` — no one-by-one checks with the human. **Never fabricate ungrounded claims — omit** them. Only **direction shifts** and **unresolved contradictions** go to `0_review`.
 - **Latency contract**: O(this session), never O(backlog)/O(wiki). Topic consolidation, overview, semantic review and gaps run only in `/wiki-deep`, never in this fast lane. No unattended transcript consumption or background model call.
@@ -98,7 +98,6 @@ $ARGUMENTS
 9. **Report** (1–2 lines): "log reflected N (this session) / backlog deferred B sessions / L0 refreshed yes/no / lint errors N, warnings M / feedback recorded N|skipped (reason) / maintenance no-action|db D free F ratio R → `/wiki-deep` / deep recommended yes/no (reason)". Recommend deep only for wiki maintenance already witnessed: `topic-oversize`, repeatedly deferred gaps or db-health guidance. The pending-backlog count is a bare fact, never debt or a recommendation trigger. Review and gap filling remain in deep, with a relation word (grounds · extends · contradicts · exemplifies · enables) on new cross-links; do not inspect them to justify a recommendation here.
 
 ## Principles
-- **Supersession (never delete or rewrite a decision)**: a replacing decision gets a NEW page; the old one keeps its body and gains `status: deprecated` + `superseded_by: <new page path>` + `superseded_at: YYYY-MM-DD` (lint errors without the pointer). Never move it to an archive. Numeric `confidence:` values are banned — certainty lives only in footnoted evidence.
+- **Supersession (never delete or rewrite a decision; commit-memo pages excepted)**: a replacing decision gets a NEW page; the old one keeps its body and gains `status: deprecated` + `superseded_by: <new page path>` + `superseded_at: YYYY-MM-DD` (lint errors without the pointer). Never move it to an archive. Numeric `confidence:` values are banned — certainty lives only in footnoted evidence.
 - transcript = immutable raw (citation only); process only past the watermark → zero re-cost.
 - Commits are in the user's name alone — only when instructed. A git conflict in `docs/wiki/` → `llmwiki conventions <repo> --section team-merge`.
-- `/wiki-ask` answers questions; `/wiki-deep` is the deep pass.

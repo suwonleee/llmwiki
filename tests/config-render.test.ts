@@ -1,9 +1,13 @@
 // Canonical-default contract: stock prompt/rules text is pinned so intentional format changes
 // reach every writer together. Custom configs take the generic branch (also pinned).
 import { test, expect } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   defaults, isStockConventions, renderDomainBullets, renderDomainList,
   renderBodyStyleRule, renderMarkdownStyleRule, renderGroundingRule, renderTerminologyLine, renderRuleCategories, renderRuleHumanQueue,
+  commitMemoTargets, domainToDir, getConfig, renderRuleAuthoringBrief, renderRuleTitleScan, _resetForTests, type CategoryDef,
 } from "../src/engine/config.ts";
 import { schemaText, writePromptTemplate } from "../src/engine/autoupdate.ts";
 
@@ -81,6 +85,164 @@ test("custom conventions take the generic branch with the config's own words", (
   expect(renderRuleHumanQueue("en", c)).toContain("(1_goal)");
   c.bannedTerms = [["foo", "bar"]];
   expect(renderTerminologyLine(c)).toContain("`foo` (prefer `bar`)");
+});
+
+const withCategories = (...rows: [string, string, "human" | "model", string[]?][]) => {
+  const c = defaults();
+  c.categories = rows.map(([dir, domain, review, aliases]): CategoryDef => ({ dir, domain, review, guide: "g", ...(aliases ? { aliases } : {}) }));
+  return c;
+};
+
+// The commit memo names folders, so it must name the ones THIS config declares — and the ones the
+// engine itself files that content into (domainToDir), never a second opinion of its own.
+test("commit-memo folders follow the configured decision and lesson categories", () => {
+  for (const [cfg, expected] of [
+    [defaults(), { decision: "3_decision", lesson: "4_insight" }],
+    [withCategories(["1_work", "work", "model"], ["2_adr", "decision", "model"], ["3_lesson", "lesson", "model"]), { decision: "2_adr", lesson: "3_lesson" }],
+    // an alias, in any letter case
+    [withCategories(["1_work", "work", "model"], ["2_notes", "memo", "model", ["Decision"]]), { decision: "2_notes" }],
+    [withCategories(["1_work", "work", "model"], ["2_notes", "memo", "model", ["INSIGHT"]]), { lesson: "2_notes" }],
+    [withCategories(["1_work", "work", "model"], ["2_notes", "memo", "model", ["Lesson"]]), { lesson: "2_notes" }],
+    // one folder holding both kinds
+    [withCategories(["1_notes", "memo", "model", ["decision", "lesson"]]), { decision: "1_notes", lesson: "1_notes" }],
+    [withCategories(["1_work", "work", "model"]), {}],
+  ] as const) {
+    const targets = commitMemoTargets(cfg);
+    expect(targets).toEqual(expected);
+    if (targets.decision) expect(domainToDir("decision", cfg)).toBe(targets.decision);
+  }
+});
+
+// A person confirms what lands in a human-gated category. Its content must not slip into whichever
+// other folder happens to be writable.
+test("content a person must confirm has no commit-memo folder", () => {
+  expect(commitMemoTargets(withCategories(["1_vote", "decision", "human"], ["3_learn", "insight", "model"]))).toEqual({ lesson: "3_learn" });
+  expect(commitMemoTargets(withCategories(["2_adr", "decision", "model"], ["5_check", "insight", "human"]))).toEqual({ decision: "2_adr" });
+  expect(commitMemoTargets(withCategories(["1_vote", "decision", "human"], ["2_notes", "memo", "model", ["decision"]]))).toEqual({});
+  expect(commitMemoTargets(withCategories(["1_work", "work", "model"], ["2_check", "insight", "human"], ["3_lesson", "lesson", "model"]))).toEqual({});
+  // two categories claiming one name: the gate holds in either order of declaration
+  for (const rows of [
+    [["1_vote", "decision", "human"], ["2_notes", "memo", "model", ["decision"]]],
+    [["1_work", "work", "model"], ["2_notes", "memo", "model", ["insight"]], ["3_check", "insight", "human"]],
+    [["1_work", "work", "model"], ["0_review", "memo", "model", ["decision"]], ["2_adr", "decision", "model"]],
+  ] as Parameters<typeof withCategories>[]) {
+    expect(commitMemoTargets(withCategories(...rows))).toEqual({});
+    expect(commitMemoTargets(withCategories(...rows.toReversed()))).toEqual({});
+  }
+  // … and when every claimant is writable, the category named for it wins, in either order too
+  const both: Parameters<typeof withCategories> = [["1_notes", "memo", "model", ["decision"]], ["2_adr", "decision", "model"]];
+  expect(commitMemoTargets(withCategories(...both))).toEqual({ decision: "2_adr" });
+  expect(commitMemoTargets(withCategories(...both.toReversed()))).toEqual({ decision: "2_adr" });
+  // the review queue is where questions wait, not where a memo is filed
+  expect(commitMemoTargets(withCategories(["0_review", "decision", "model"], ["4_insight", "insight", "model"]))).toEqual({ lesson: "4_insight" });
+});
+
+test("an alias routes in any letter case", () => {
+  const c = withCategories(["1_work", "work", "model"], ["2_notes", "memo", "model", ["Decision"]]);
+  expect(domainToDir("decision", c)).toBe("2_notes");
+  expect(domainToDir("unrelated", c)).toBe("1_work");
+});
+
+// Reading is not writing: a category a person confirms is read like any other, and a config that
+// failed to load still leaves folders worth scanning.
+test("the title scan names every configured decision and lesson folder, human-gated ones included", () => {
+  for (const [cfg, ls] of [
+    [defaults(), "`ls docs/wiki/3_decision`, `ls docs/wiki/4_insight`"],
+    [withCategories(["1_work", "work", "model"], ["2_vote", "decision", "human"], ["3_check", "insight", "human"]), "`ls docs/wiki/2_vote`, `ls docs/wiki/3_check`"],
+    [withCategories(["1_work", "work", "model"], ["2_adr", "decision", "model"], ["3_seen", "insight", "human"], ["4_lesson", "lesson", "model"]), "`ls docs/wiki/2_adr`, `ls docs/wiki/3_seen`, `ls docs/wiki/4_lesson`"],
+    [withCategories(["1_notes", "memo", "model", ["Decision", "lesson"]]), "`ls docs/wiki/1_notes`"],
+    [withCategories(["2_notes", "memo", "model", ["decision"]], ["1_vote", "decision", "human"]), "`ls docs/wiki/2_notes`, `ls docs/wiki/1_vote`"],
+    [{ ...defaults(), error: "broken" }, "`ls docs/wiki/3_decision`, `ls docs/wiki/4_insight`"],
+    // the name lands in a command the agent runs
+    [withCategories(["1_work", "work", "model"], ["my decisions; echo it's", "decision", "model"]), "`ls 'docs/wiki/my decisions; echo it'\\''s'`"],
+  ] as const) for (const lang of ["ko", "en"] as const) expect(renderRuleTitleScan(lang, cfg)).toContain(ls);
+});
+
+test("without a decision or lesson category there is no title scan", () => {
+  for (const lang of ["ko", "en"] as const) expect(renderRuleTitleScan(lang, withCategories(["1_work", "work", "model"]))).toBe("");
+});
+
+const SAVE_ONLY = {
+  ko: "2) 위키 지식 저작은 사용자가 명시적으로 요청한 경우에만 수행한다: /wiki-save, /wiki-deep 또는 동등한 명시적 저장 요청. 요청 전에는 위키 지식을 만들거나 수정하거나 삭제하지 않는다. 제안만으로는 허가되지 않는다. 카테고리·0_review(사람 판단)·근거·frontmatter 규칙은 해당 스킬 또는 `llmwiki conventions`를 따른다.",
+  en: "2) Author wiki knowledge only when the user explicitly requests /wiki-save, /wiki-deep, or an equivalent explicit save. Do not create, edit, or delete wiki knowledge before that request. A suggestion is not authorization. Follow the skill or `llmwiki conventions` for categories, 0_review (human judgment), grounding and frontmatter.",
+};
+
+// Nowhere to put a memo → a commit request authorizes nothing, and the earlier rule stands verbatim.
+test("without a usable memo folder the save-only rule is unchanged", () => {
+  for (const c of [
+    withCategories(["1_work", "work", "model"]),
+    withCategories(["1_work", "work", "model"], ["2_adr", "decision", "human"]),
+  ]) for (const lang of ["ko", "en"] as const) expect(renderRuleAuthoringBrief(lang, c)).toBe(SAVE_ONLY[lang]);
+});
+
+// `aliases = ["Decision"]` never matched before letter case was ignored. Ignoring it must not take a
+// page from the category it already went to: here, the one a person confirms.
+test("an alias in another letter case claims only what no category claimed", () => {
+  const cfg = withCategories(["1_adr", "adr", "model", ["Decision"]], ["2_gate", "decision-review", "human"]);
+  expect(domainToDir("decision-review", cfg)).toBe("2_gate");
+  expect(domainToDir("decision", cfg)).toBe("1_adr");
+});
+
+// `[category]` for `[[category]]` leaves the defaults in effect. What the file meant to put behind a
+// person is unknown, so no memo; its other settings still count, and the person is told.
+test("a category table one bracket short closes the commit memo and says why", () => {
+  const clone = mkdtempSync(join(tmpdir(), "llmwiki-single-bracket-"));
+  try {
+    mkdirSync(join(clone, "configs"));
+    writeFileSync(join(clone, "configs", "team.toml"), '[wiki]\nlang = "ko"\n[category]\ndir = "3_decision"\ndomain = "decision"\nreview = "human"\n');
+    _resetForTests(clone);
+    const cfg = getConfig("/some/repo");
+    expect(cfg.lang).toBe("ko");
+    expect(cfg.warning).toContain("[[category]]");
+    expect(commitMemoTargets(cfg)).toEqual({});
+  } finally {
+    _resetForTests();
+    rmSync(clone, { recursive: true, force: true });
+  }
+});
+
+// Defaults standing in for a config that failed to load say nothing about what the team allows: the
+// folder the defaults name may be the very one the broken file put behind a person.
+test("a config that failed to load authorizes no commit memo", () => {
+  const clone = mkdtempSync(join(tmpdir(), "llmwiki-broken-config-"));
+  try {
+    mkdirSync(join(clone, "configs"));
+    for (const toml of ['[[category]]\ndir = "3_decision"\ndomain = "decision"\nreview = "human"\nguide = "g"\n', "[[category]\nbroken"]) {
+      writeFileSync(join(clone, "configs", "team.toml"), toml);
+      _resetForTests(clone);
+      const cfg = getConfig("/some/repo");
+      expect(cfg.categories.map((c) => c.dir)).toContain("3_decision"); // running on defaults
+      expect(commitMemoTargets(cfg)).toEqual({});
+      for (const lang of ["ko", "en"] as const) expect(renderRuleAuthoringBrief(lang, cfg)).toBe(SAVE_ONLY[lang]);
+    }
+  } finally {
+    _resetForTests();
+    rmSync(clone, { recursive: true, force: true });
+  }
+});
+
+// The unread file may be the one that governs this repo, so what replaces it proves nothing —
+// built-in defaults, another configs/ file or the root file alike.
+test("one unreadable config file closes the commit memo whichever config stands in for it", () => {
+  const usable = '[[category]]\ndir = "9_default"\ndomain = "decision"\nreview = "model"\nguide = "g"\n';
+  for (const standIn of ["configs/default.toml", "configs/other.toml", "llmwiki.config.toml"]) {
+    const clone = mkdtempSync(join(tmpdir(), "llmwiki-unread-config-"));
+    try {
+      mkdirSync(join(clone, "configs"));
+      writeFileSync(join(clone, standIn), (standIn.includes("other") ? 'applies_to = ["/some"]\n' : "") + usable);
+      _resetForTests(clone);
+      expect(commitMemoTargets(getConfig("/some/repo")), standIn).toEqual({ decision: "9_default" });
+      // `[broken` would not do: Bun 1.2.21 reads an unterminated table header as an empty table.
+      writeFileSync(join(clone, "configs", "team.toml"), 'applies_to = ["/some/repo"]\nbroken =');
+      _resetForTests(clone);
+      const cfg = getConfig("/some/repo");
+      expect(cfg.categories.map((c) => c.dir), standIn).toEqual(["9_default"]);
+      expect(commitMemoTargets(cfg), standIn).toEqual({});
+    } finally {
+      _resetForTests();
+      rmSync(clone, { recursive: true, force: true });
+    }
+  }
 });
 
 // Adopted from Google's Markdown style guide (google/styleguide docguide, CC-BY 3.0), paraphrased.

@@ -62,14 +62,15 @@ The loop has six stages. Two run on their own; the rest are one command each.
 
 Who does what:
 
-- **Facts and routine decisions** — grounded and filed by the AI when you invoke a wiki command.
+- **Facts and routine decisions** — grounded and filed by the AI when you invoke a wiki command, or as a short memo in a commit you ask for.
 - **Direction and unresolved contradictions** — a person's judgment.
 - **Your memory of your decisions** — kept fresh by `/wiki-quiz`.
 - Pages are derived only from raw transcripts, never from other wiki pages.
 
 Wiki excerpts and commit messages share a fixed per-turn budget. Disable commit retrieval with
 `LLMWIKI_TURN_COMMITS=off`, absent-subject notes with `LLMWIKI_TURN_ABSENT=off`, the private parsing
-cache with `LLMWIKI_PAGE_CACHE=off`, or the one-time save hint with `LLMWIKI_SAVE_NUDGE=off`.
+cache with `LLMWIKI_PAGE_CACHE=off`, or the one-time save hint and the commit-memo
+note with `LLMWIKI_SAVE_NUDGE=off`.
 Optional `injected`/`injected-feedback` commands collect version-bound self-assessments during
 explicit close-out. Missing/unknown judgments are neutral; `wrong` claims enter `recheck` and
 require raw evidence to resolve. `llmwiki status <repo> --details` expands folded housekeeping.
@@ -81,7 +82,7 @@ Transcripts belong to the agent, not to llmwiki:
 
 ### Saving and retrieval
 
-Wiki knowledge is created, changed or deleted only after an explicit request such as `/wiki-save`, `/wiki-deep`, or approval of a specific file-back. Automatic capture, indexing and caching do not authorize wiki authoring. A session with decision signals may receive one save hint after eight turns; the choice to save stays yours.
+Wiki knowledge is created, changed or deleted only when you ask for a commit or a save (`/wiki-save`, `/wiki-deep`, or approval of a specific file-back). A commit you ask for may carry one memo of 10 lines or fewer, which you review in the diff. The agent is told so when you ask in Korean or English; for other languages, use [AGENT-GUIDE.md](AGENT-GUIDE.md). Where git ignores `docs/wiki`, no memo is asked for. Automatic capture, indexing and caching do not authorize wiki authoring. A session with decision signals may receive one save hint after eight turns; the choice to save stays yours.
 
 `/wiki-save` reads the unprocessed conversation in pages of 20 whole user or assistant utterances, preserving long statements and short conclusions. When using the CLI directly, follow `llmwiki update-next <repo> <transcript> --page N` in order. `new_offset=withheld` means more pages remain; only the final page supplies the offset for `update-done`. Tool payloads, harness-generated context and credentials remain filtered.
 

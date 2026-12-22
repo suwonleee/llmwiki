@@ -1,8 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { _saveNudgeDir, observeSaveNudge, recordSaveNudgeEvent } from "../src/engine/save-nudge.ts";
+import { CONFIGS_DIR, _resetForTests } from "../src/engine/config.ts";
 import { WikiIndex } from "../src/engine/db.ts";
 import { _turnStatePath, buildTurnContext } from "../src/engine/turncontext.ts";
 const cleanup: string[] = [];
@@ -28,6 +30,68 @@ test("signal plus eight distinct prompt deliveries emits once without reading tr
   const state = readFileSync(join(_saveNudgeDir(root, session), "state.json"), "utf8");
   expect(state).not.toContain("retry policy");
   expect(lstatSync(_saveNudgeDir(root, session)).mode & 0o077).toBe(0);
+});
+test("the hint prefers a memo in the commit and offers /wiki-save only when nothing is committed", () => {
+  for (const [ko, clauses] of [
+    [false, ["If this work produced a meaningful decision:", "a short wiki memo in that commit is enough", "offer `/wiki-save` once only if it ends without a commit", "If the user declines, do not offer again"]],
+    [true, ["의미 있는 결정이 있었다면:", "그 커밋에 짧은 위키 메모를 넣는 것으로 충분하다", "커밋 없이 끝날 때만 `/wiki-save`를 한 번 제안하라", "사용자가 원하지 않으면 다시 제안하지 마라"]],
+  ] as const) {
+    const { root, session } = fixture();
+    turns(root, session, 7);
+    const hint = observeSaveNudge(root, "Wrap up the task", session, { ko });
+    for (const clause of clauses) expect(hint).toContain(clause);
+  }
+});
+test("a config with no memo folder keeps the save-only hint, matching its cold-start rule", () => {
+  for (const ko of [false, true]) {
+    const { root, session } = fixture();
+    turns(root, session, 7);
+    const hint = observeSaveNudge(root, "Wrap up the task", session, { ko, commitMemo: () => false });
+    expect(hint).toContain("/wiki-save");
+    expect(hint).not.toMatch(/commit|커밋/);
+  }
+});
+test("turn context picks the hint from the repository's own categories", () => {
+  const clone = mkdtempSync(join(tmpdir(), "llmwiki-nudge-clone-"));
+  cleanup.push(clone);
+  const { root: plain, session: plainSession } = fixture();
+  const { root: gated, session: gatedSession } = fixture();
+  const { root: stock, session: stockSession } = fixture();
+  const { root: bare, session: bareSession } = fixture(); // no docs/wiki: nowhere to put a memo
+  for (const root of [plain, gated, stock]) {
+    mkdirSync(join(root, "docs/wiki"), { recursive: true });
+    spawnSync("git", ["init", "-q", root]); // a memo needs a commit to go into
+  }
+  mkdirSync(join(clone, CONFIGS_DIR));
+  writeFileSync(join(clone, CONFIGS_DIR, "team.toml"), `applies_to = [${JSON.stringify(plain)}]
+[[category]]
+dir = "1_work"
+domain = "work"
+review = "model"
+guide = "work"
+`);
+  // the hint speaks of "a meaningful decision", so a lesson folder alone does not make it true
+  writeFileSync(join(clone, CONFIGS_DIR, "gated.toml"), `applies_to = [${JSON.stringify(gated)}]
+[[category]]
+dir = "1_vote"
+domain = "decision"
+review = "human"
+guide = "vote"
+[[category]]
+dir = "3_learn"
+domain = "insight"
+review = "model"
+guide = "learn"
+`);
+  _resetForTests(clone);
+  try {
+    for (const [root, session] of [[plain, plainSession], [gated, gatedSession], [bare, bareSession]] as const) {
+      turns(root, session, 7);
+      expect(buildTurnContext(root, "Wrap up the task", session)).toMatch(/save hint(?!.*(?:commit|커밋))/);
+    }
+    turns(stock, stockSession, 7);
+    expect(buildTurnContext(stock, "Wrap up the task", stockSession)).toMatch(/save hint.*(?:commit|커밋)/);
+  } finally { _resetForTests(); }
 });
 test("ordinary prompts alone never emit, a later correction can trigger", () => {
   const { root, session } = fixture();
@@ -90,6 +154,7 @@ test("explicit save/deep commands are not an occasion to suggest saving", () => 
   turns(root, session, 7);
   expect(observeSaveNudge(root, "/wiki-save", session)).toBe("");
   expect(observeSaveNudge(root, "/wiki-deep", session)).toBe("");
+  for (const spelled of ["$wiki-save", "$wiki-deep", "/llmwiki:wiki-save"]) expect(observeSaveNudge(root, spelled, session), spelled).toBe("");
   // Starting a save is not successful completion; a later ordinary turn may still remind.
   expect(observeSaveNudge(root, "Proceed with remaining work", session)).toContain("save hint");
 });

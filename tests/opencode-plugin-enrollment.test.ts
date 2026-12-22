@@ -131,7 +131,7 @@ if (existsSync(${JSON.stringify(off)})) process.exit(1);
 if (cmd === "opencode-context") {
   const at = rest.indexOf("--prompt");
   const prompt = at >= 0 ? rest[at + 1] ?? "" : "";
-  console.log(JSON.stringify({ cold: rest.includes("--include-cold") ? "[llmwiki]\\ncold context" : "", turn: prompt ? "turn for " + prompt : "" }));
+  console.log(JSON.stringify({ cold: rest.includes("--include-cold") ? "[llmwiki]\\ncold context" : "", turn: prompt ? "turn for " + prompt : "", keep: prompt.includes("commit") ? "memo note" : "" }));
 }
 `,
   );
@@ -192,6 +192,46 @@ test("OpenCode 2: prompt is remembered, context gets cold + turn parts, disable 
     expect(typeof cleanup).toBe("function");
     await cleanup();
     expect(disposed.sort()).toEqual(["context", "prompt"]);
+  } finally {
+    rmSync(engine.root, { recursive: true, force: true });
+  }
+});
+
+// The commit is a turn's last step, several requests after the one that carried the prompt.
+test("OpenCode 2: what the engine wants kept is repeated until the person's next message", async () => {
+  const engine = fakeEngine();
+  try {
+    process.env.LLMWIKI_ROOT = engine.root;
+    const module = await import(`../adapters/opencode/llmwiki.ts?v2-keep=${Date.now()}`);
+    const { hooks, ctx } = fakeContext("/repo");
+    await module.default.setup(ctx);
+    const request = async (sessionID = "s1") => {
+      const event = { sessionID, system: [] as any[] };
+      await hooks.get("context")!(event);
+      return event.system.map((p) => p.text).filter((t) => !t.includes("cold context"));
+    };
+    await hooks.get("prompt")!({ sessionID: "s1", prompt: { text: "fix it and commit" } });
+    expect(await request()).toEqual(["turn for fix it and commit"]);
+    expect(await request()).toEqual(["memo note"]);
+    expect(await request("s2")).toEqual([]); // another session's turn is its own
+    expect(await request()).toEqual(["memo note"]);
+
+    await hooks.get("prompt")!({ sessionID: "s1", prompt: { text: "thanks" } });
+    expect(await request()).toEqual(["turn for thanks"]);
+    expect(await request()).toEqual([]);
+
+    await hooks.get("prompt")!({ sessionID: "s1", prompt: { text: "commit" } });
+    await request();
+    await hooks.get("prompt")!({ sessionID: "s1", prompt: { text: "<!-- llmwiki-opencode-managed x -->\nbody" } });
+    expect(await request()).toEqual([]); // a save command starts its own turn
+
+    // a message sent while the engine still works on the previous one is the turn from then on
+    await hooks.get("prompt")!({ sessionID: "s1", prompt: { text: "commit now" } });
+    const late = request();
+    await hooks.get("prompt")!({ sessionID: "s1", prompt: { text: "wait, stop" } });
+    await late;
+    expect(await request()).toEqual(["turn for wait, stop"]);
+    expect(await request()).toEqual([]);
   } finally {
     rmSync(engine.root, { recursive: true, force: true });
   }

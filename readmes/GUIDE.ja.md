@@ -62,7 +62,7 @@ codex plugin add llmwiki@llmwiki
 
 役割分担:
 
-- **事実と日常の決定** — 利用者がwikiコマンドを呼び出したとき、AIが根拠を確認して記録します。
+- **事実と日常の決定** — 利用者がwikiコマンドを呼び出したとき、AIが根拠を確認して記録します。依頼したコミットには短いメモとして入ることもあります。
 - **方向性と未解決の矛盾** — 人が判断します。
 - **自分の決定についての記憶** — `/wiki-quiz` で保つ。
 - ページは生のtranscriptからだけ作り、他のwikiページから作り直しません。
@@ -74,7 +74,7 @@ transcriptはllmwikiではなく、エージェントのファイルです。
 
 ### 保存と検索
 
-wikiの知識を作成・変更・削除するには、`/wiki-save`、`/wiki-deep`、または具体的な記録作業への承認が必要です。自動キャプチャ・索引・キャッシュは知識を書き換えません。決定の兆候がある8ターン以上のセッションには一度だけ保存を提案できますが、保存するかは利用者が決めます。
+wikiの知識を作成・変更・削除するのは、コミットか保存を依頼したときだけです。保存の依頼とは `/wiki-save`、`/wiki-deep`、または具体的な記録作業への承認を指します。依頼したコミットには10行以内のメモが一つ入ることがあり、diffで確認できます。この案内がエージェントに届くのは、韓国語か英語でコミットを依頼したときです。ほかの言語では [AGENT-GUIDE.md](AGENT-GUIDE.md) を使ってください。gitが `docs/wiki` を無視するリポジトリでは、メモの案内は出ません。自動キャプチャ・索引・キャッシュは知識を書き換えません。決定の兆候がある8ターン以上のセッションには一度だけ保存を提案できますが、保存するかは利用者が決めます。
 
 `/wiki-save` は未処理の会話を発言20件ずつ読みます。長い発言を分割せず、短い結論も残します。CLIでは `llmwiki update-next <repo> <transcript> --page N` を順番に実行します。`new_offset=withheld` は続きがある印で、最終ページだけが `update-done` 用のオフセットを返します。ツールのデータ・ハーネスの自動文脈・認証情報は引き続きフィルタリングします。
 
@@ -82,7 +82,7 @@ wikiの知識を作成・変更・削除するには、`/wiki-save`、`/wiki-dee
 
 廃止・cold・期限切れ・出典変更・誤り報告のあるルールは、開始時の文脈内のリンク先も含め、自動注入しません。保存したページは変更せず、出典が変わっただけで誤りとは判定しません。原資料を確認して再検証します。
 
-関連コミットは `LLMWIKI_TURN_COMMITS=off`、記録内に対象がない旨の案内は `LLMWIKI_TURN_ABSENT=off`、解析キャッシュは `LLMWIKI_PAGE_CACHE=off`、保存の提案は `LLMWIKI_SAVE_NUDGE=off` で無効にできます。任意の `injected` / `injected-feedback` は明示的な締めくくりでページ版ごとの評価を記録します。不明は中立、誤りは `recheck` で原資料から再確認します。
+関連コミットは `LLMWIKI_TURN_COMMITS=off`、記録内に対象がない旨の案内は `LLMWIKI_TURN_ABSENT=off`、解析キャッシュは `LLMWIKI_PAGE_CACHE=off`、保存の提案とコミットメモの案内は `LLMWIKI_SAVE_NUDGE=off` で無効にできます。任意の `injected` / `injected-feedback` は明示的な締めくくりでページ版ごとの評価を記録します。不明は中立、誤りは `recheck` で原資料から再確認します。
 
 [Andrej Karpathy: LLM wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) · [Open Knowledge Format](https://github.com/GoogleCloudPlatform/open-knowledge-format)
 

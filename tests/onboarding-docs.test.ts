@@ -186,3 +186,64 @@ test("every README's daily-use table keeps its scope caveat and its verification
     expect(content, `${path} must keep the open-through number`).toContain("2.1%");
   }
 });
+
+// The no-engine path. The Korean block was trialled and agreed word for word, so it is pinned whole:
+// checking a few clauses let its "edit the existing page" be inverted unnoticed. The English block
+// has to carry the same clauses. Whoever pastes a block pays for it every session, hence the ceiling.
+const AGREED_KO = `## 프로젝트 지식 (docs/wiki)
+
+이 저장소의 결정, 이유, 실패 사례는 \`docs/wiki/\`에 있다. 사람과 에이전트가 함께 쓴다.
+
+- **작업 전:** 동작, 기본값, 구조, 규칙을 바꾸는 요청이면 \`ls docs/wiki/3_decision\`, \`ls docs/wiki/4_insight\`로 제목을 훑고 관련 있어 보이는 페이지 1~2개만 읽는다. 위키 전체를 본문 검색하지 않는다. 요청이 과거 결정이나 사고와 어긋나면 그 내용과 이유, 지금도 유효한지를 답의 첫 부분에 알린다.
+- **사용자가 커밋을 요청하면:** 이번 작업에서 새로 정한 규칙, 이유가 있는 선택, 다시 겪으면 안 되는 실패가 있을 때 \`docs/wiki/3_decision/\` 또는 \`docs/wiki/4_insight/\`에 10줄 이내로 적어 같은 커밋에 넣는다. 파일 이름에 결론을 쓴다. 같은 주제의 페이지가 있으면 새로 만들지 말고 그 페이지를 고치고, 뒤집힌 결정은 이전 내용과 바꾼 이유를 한 줄로 남긴다. 특정 파일만 커밋하라고 했거나 남길 것이 없으면 쓰지 않는다.
+- 저장하려고 대화나 파일을 다시 읽지 않는다. 지금 알고 있는 내용만 적는다. Git이 무시하는 파일은 강제로 추가하지 않는다.
+`;
+describe("the paste-in guide for repositories without the engine", () => {
+  const blocks = () => [...read("readmes/AGENT-GUIDE.md").matchAll(/^```markdown\n(## [\s\S]*?)^```$/gm)].map((m) => m[1]!);
+
+  test("ships one English and one Korean block of at most 1,400 bytes each", () => {
+    const [en, ko, ...rest] = blocks();
+    expect(rest).toEqual([]);
+    for (const block of [ko, en]) expect(Buffer.byteLength(block ?? "")).toBeLessThanOrEqual(1_400);
+    expect(ko).toBe(AGREED_KO);
+    for (const clause of ["## Project knowledge (docs/wiki)", "at the start of your answer", "When the user asks for a commit", "10 lines or fewer", "same commit", "edit that page instead of adding a new one", "overturned", "commit only certain files, or nothing is worth keeping, write nothing", "Do not reread the conversation or files"])
+      expect(en).toContain(clause);
+    for (const block of [ko, en])
+      for (const folder of ["docs/wiki/3_decision", "docs/wiki/4_insight"]) expect(block).toContain(folder);
+  });
+
+  test("says where each agent reads it and that no engine is needed", () => {
+    const guide = read("readmes/AGENT-GUIDE.md");
+    expect(guide).toContain("AGENTS.md");
+    expect(guide).toContain("CLAUDE.md");
+    expect(guide).toMatch(/^@AGENTS\.md$/m);
+    expect(guide).toContain("without the llmwiki engine");
+    expect(guide).toContain("엔진 없이");
+  });
+
+  test("is linked from the English and Korean READMEs", () => {
+    expect(read("README.md")).toContain("(readmes/AGENT-GUIDE.md)");
+    expect(read("readmes/README.ko.md")).toContain("(AGENT-GUIDE.md#한국어)");
+  });
+});
+
+// One policy, stated in every public document in its own language: wiki knowledge changes only on a
+// commit or save request, and a commit may carry a memo of 10 lines or fewer that shows in the diff.
+test("the public docs state the commit-memo authorization, not save-only", () => {
+  for (const [path, stale, policy] of [
+    ["README.md", /only at your explicit request/, /only when you ask for a commit or a save.*10 lines or fewer.*diff/],
+    ["readmes/GUIDE.md", /only after an explicit request/, /only when you ask for a commit or a save.*10 lines or fewer.*diff/],
+    ["PRIVACY.md", /at your explicit request/, /only when you ask for a commit or a save.*10 lines or fewer.*diff/],
+    ["readmes/README.ko.md", /명시적인 요청이 있을 때만/, /커밋이나 저장을 요청했을 때만.*10줄 이내.*diff/],
+    ["readmes/GUIDE.ko.md", /명시적인 요청이 있을 때만/, /커밋이나 저장을 요청했을 때만.*10줄 이내.*diff/],
+    ["readmes/README.ja.md", /明示的な依頼があるときだけ/, /コミットか保存を依頼したときだけ.*10行以内.*diff/],
+    ["readmes/GUIDE.ja.md", /または具体的な記録作業への承認が必要です/, /コミットか保存を依頼したときだけ.*10行以内.*diff/],
+    ["readmes/README.zh.md", /只有明确请求时/, /只有在你要求提交或保存时.*10 行以内.*diff/],
+    ["readmes/GUIDE.zh.md", /需要明确请求/, /只有在你要求提交或保存时.*10 行以内.*diff/],
+  ] as const) {
+    const text = read(path).replace(/\n(?!\n)/g, " "); // PRIVACY.md is hard-wrapped
+    expect(text, path).not.toMatch(stale);
+    expect(text, path).toMatch(policy);
+  }
+  expect(read("PLUGIN.md")).toContain("a commit you ask for");
+});

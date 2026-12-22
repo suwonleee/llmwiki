@@ -14,16 +14,20 @@ telemetry, advertising, or analytics. The plugin makes no network requests.
   files at HEAD can check whether a named subject appears. Private temporary files cache parsed
   wiki pages and retain only prompt hashes and flags for a once-per-session save hint.
 - The incremental, task-relevant portion of session transcripts only when you invoke `wiki-save`
-  or `wiki-deep`. Automatic hooks inspect transcript modification times, not transcript content.
+  or `wiki-deep`. Automatic hooks inspect transcript modification times, not transcript content,
+  with one exception: while the wiki has too little text to tell its language and none is
+  configured, a hook opens up to three captured transcripts and uses your own latest messages to
+  choose that language. It does so on your machine and stores or shows nothing from them.
   Transcript material is credential-screened before it is printed back into model context, and
   secret-only fragments are omitted. Screened user/assistant utterances are cached in local
   `capture.db` as a snapshot for sequential reading and consistent retries.
 
 llmwiki does not request payment data, health data, government identifiers, credentials, or
 authentication secrets. If credential-shaped material already exists in a local transcript, the
-engine replaces it before the extract reaches model context and checks generated wiki content
-again before it can become durable. You remain responsible for reviewing content before publishing
-a wiki.
+engine replaces it before the extract reaches model context, and a save or deep pass checks the
+wiki content it generated again. Your agent writes a commit memo directly, without that check:
+review it in the diff, or run `llmwiki index <repo>` and then `llmwiki lint <repo>`, which reports
+credential-shaped text in any indexed page. You remain responsible for reviewing content before publishing a wiki.
 
 ## Purpose
 
@@ -49,13 +53,17 @@ local state is removed. OpenCode transcript exports are separately deleted after
 ## Your controls
 
 You choose which repositories to enroll, when transcript content may be read by invoking a save or
-deep-pass skill, whether wiki Markdown is committed, and when to disable or uninstall llmwiki. Run
+deep-pass skill (the language check above aside; a configured `[wiki] lang` turns it off), whether wiki Markdown is committed, and when to disable or uninstall llmwiki. Run
 `llmwiki disable <repo>` to revoke enrollment. Wiki knowledge is created, changed or deleted only
-at your explicit request; a save hint is not authorization. Uninstalling the plugin leaves your
-Markdown intact; delete the llmwiki state directory if you also want to remove derived local state.
+when you ask for a commit or a save; a save hint is not authorization. A commit you ask for may
+carry one memo of 10 lines or fewer, written without reading transcripts and visible in the diff;
+none is asked for where git ignores the wiki.
+Uninstalling the plugin leaves your Markdown intact; delete the llmwiki state directory if you also
+want to remove derived local state.
 
 Use `LLMWIKI_TURN_COMMITS=off`, `LLMWIKI_TURN_ABSENT=off`, `LLMWIKI_PAGE_CACHE=off`, or
-`LLMWIKI_SAVE_NUDGE=off` to disable the corresponding retrieval channel, parsing cache, or save hint.
+`LLMWIKI_SAVE_NUDGE=off` to disable the corresponding retrieval channel, parsing cache, or the save
+hint and commit-memo note.
 Feedback is collected only during explicit close-out. Missing or unknown feedback is neutral.
 
 ## Contact

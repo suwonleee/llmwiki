@@ -62,7 +62,7 @@ codex plugin add llmwiki@llmwiki
 
 分工：
 
-- **事实与日常决定** — 在用户调用 wiki 命令后，由 AI 核实依据并记录。
+- **事实与日常决定** — 在用户调用 wiki 命令后，由 AI 核实依据并记录；也可能作为简短备忘写入用户要求的提交。
 - **方向与未解决的矛盾** — 由人判断。
 - **你对自己决定的记忆** — 由 `/wiki-quiz` 保持。
 - 页面只从原始 transcript 生成，不从其他 wiki 页面再生成。
@@ -74,7 +74,7 @@ transcript 属于智能体，而不属于 llmwiki：
 
 ### 保存与检索
 
-创建、修改或删除 wiki 知识需要明确请求，例如 `/wiki-save`、`/wiki-deep`，或批准具体的记录操作。自动捕获、索引和缓存不授权知识写入。出现决策信号且达到八轮的会话可能收到一次保存提示，是否保存仍由你决定。
+只有在你要求提交或保存时，才会创建、修改或删除 wiki 知识。要求保存是指 `/wiki-save`、`/wiki-deep`，或批准具体的记录操作。你要求的提交中可能包含一条 10 行以内的备忘，可在 diff 中查看。只有用韩语或英语要求提交时，代理才会收到这项提示；使用其他语言时，请采用 [AGENT-GUIDE.md](AGENT-GUIDE.md)。如果 git 忽略了 `docs/wiki`，则不会提示写备忘。自动捕获、索引和缓存不授权知识写入。出现决策信号且达到八轮的会话可能收到一次保存提示，是否保存仍由你决定。
 
 `/wiki-save` 每页读取二十条完整的用户或助手发言，不截断长发言，也不丢弃简短结论。直接使用 CLI 时，按顺序调用 `llmwiki update-next <repo> <transcript> --page N`。`new_offset=withheld` 表示还有后续页面；只有最后一页会返回供 `update-done` 使用的偏移量。工具数据、harness 自动上下文及认证信息仍会被过滤。
 
@@ -82,7 +82,7 @@ transcript 属于智能体，而不属于 llmwiki：
 
 已废弃、cold、过期、来源变更或被报告有误的规则不会自动注入，包括启动上下文中链接的规则。这不会修改已保存的页面，也不会仅因来源改变就判定规则错误；需读取原始资料并复核。
 
-可用 `LLMWIKI_TURN_COMMITS=off` 关闭提交检索，`LLMWIKI_TURN_ABSENT=off` 关闭未找到指定对象的提示，`LLMWIKI_PAGE_CACHE=off` 关闭解析缓存，`LLMWIKI_SAVE_NUDGE=off` 关闭保存提示。可选的 `injected` / `injected-feedback` 在明确收尾时记录绑定页面版本的评价；未知为中立，有误的内容通过 `recheck` 依据原始资料复核。
+可用 `LLMWIKI_TURN_COMMITS=off` 关闭提交检索，`LLMWIKI_TURN_ABSENT=off` 关闭未找到指定对象的提示，`LLMWIKI_PAGE_CACHE=off` 关闭解析缓存，`LLMWIKI_SAVE_NUDGE=off` 关闭保存提示和提交备忘提示。可选的 `injected` / `injected-feedback` 在明确收尾时记录绑定页面版本的评价；未知为中立，有误的内容通过 `recheck` 依据原始资料复核。
 
 [Andrej Karpathy: LLM wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) · [Open Knowledge Format](https://github.com/GoogleCloudPlatform/open-knowledge-format)
 

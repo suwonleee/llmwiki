@@ -44,9 +44,13 @@ function createCore(exec: Exec, directory: string) {
   // session-scoped so a hidden/title request or parallel chat never consumes another
   // session's user text.
   const lastPrompt = new Map<string, string>();
+  // What the engine wants repeated until the turn ends (the commit-memo note). The other turn
+  // lines ride the first request only; this one is about the commit, which comes last.
+  const turnKeep = new Map<string, string>();
   const revoke = (): void => {
     coldCache.clear();
     lastPrompt.clear();
+    turnKeep.clear();
   };
 
   // ENROLLMENT GATE. The check is a silent `llmwiki enabled <dir>` whose exit code is the entire
@@ -74,7 +78,7 @@ function createCore(exec: Exec, directory: string) {
     prompt: string,
     session: string,
     includeCold: boolean,
-  ): Promise<{ cold: string; turn: string; notice: string } | null> => {
+  ): Promise<{ cold: string; turn: string; notice: string; keep: string } | null> => {
     if (!ROOT) return null;
     // Older Bun spawn implementations drop empty argv entries. Omit absent values so the
     // hook cannot read the next flag as a prompt (or invent a session id).
@@ -85,11 +89,12 @@ function createCore(exec: Exec, directory: string) {
     try {
       const r = await exec("hook-cli", args);
       if (r.exitCode !== 0) return null;
-      const parsed = JSON.parse(r.text) as { cold?: unknown; turn?: unknown; notice?: unknown };
+      const parsed = JSON.parse(r.text) as { cold?: unknown; turn?: unknown; notice?: unknown; keep?: unknown };
       return {
         cold: typeof parsed.cold === "string" ? parsed.cold : "",
         turn: typeof parsed.turn === "string" ? parsed.turn : "",
         notice: typeof parsed.notice === "string" ? parsed.notice : "",
+        keep: typeof parsed.keep === "string" ? parsed.keep : "",
       };
     } catch {
       return null;
@@ -99,8 +104,11 @@ function createCore(exec: Exec, directory: string) {
   return {
     enabledNow,
     revoke,
+    // Every message from the person starts a new turn, one without usable text included.
     rememberPrompt(session: string, text: string): void {
+      turnKeep.delete(session);
       if (text) lastPrompt.set(session, text);
+      else lastPrompt.delete(session);
     },
 
     // /wiki-* commands need to know WHICH session they are closing out, and OpenCode's command
@@ -140,7 +148,13 @@ function createCore(exec: Exec, directory: string) {
       if (cold && !existing.some((s) => s.includes("[llmwiki]"))) add.push(cold);
       // (b) per-turn pointers — engine is precision-first and usually silent
       if (result.turn) add.push(result.turn);
-      lastPrompt.delete(session);
+      else if (!prompt && turnKeep.has(session)) add.push(turnKeep.get(session)!);
+      // The person may have sent another message while the engine ran; that one is the turn now.
+      if (prompt && lastPrompt.get(session) === prompt) {
+        lastPrompt.delete(session);
+        if (result.keep) turnKeep.set(session, result.keep);
+        if (turnKeep.size > MAX_COLD_SESSIONS) turnKeep.delete(turnKeep.keys().next().value!);
+      }
       return { add, notice: result.notice, first };
     },
   };
@@ -203,7 +217,7 @@ async function server({ $, directory, client }: any) {
         const texts = (output.parts ?? [])
           .map((p: any) => (p?.type === "text" ? String(p.text ?? "") : ""))
           .filter(Boolean);
-        if (texts.length) core.rememberPrompt(String(input?.sessionID ?? ""), texts.join("\n"));
+        core.rememberPrompt(String(input?.sessionID ?? ""), texts.join("\n"));
       } catch {
         /* observation only */
       }
@@ -265,6 +279,7 @@ async function setup(ctx: any) {
       if (text.trimStart().startsWith(COMMAND_MARK)) {
         // A /wiki-* body is a template, not the person's words — hand over the session id instead
         // of using it as a turn-context query.
+        core.rememberPrompt(sid, "");
         if (sid) event.prompt.text = `${text}\n\n${await core.closeOutLine(sid)}`;
         return;
       }

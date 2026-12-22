@@ -20,7 +20,7 @@ import { homedir } from "node:os";
 import { CLONE_ROOT } from "./paths.ts";
 import { resolveModels } from "./models.ts";
 import { detectSessionLang } from "./session-lang.ts";
-import { typeNameFor } from "./okf.ts";
+import { typeKey, typeNameFor } from "./okf.ts";
 
 export interface CategoryDef {
   dir: string; // folder under docs/wiki (ordered = numbered = reading order)
@@ -50,6 +50,7 @@ export interface WikiConfig {
   bannedTerms: [string, string][]; // [banned, preferred]
   source: string; // "defaults" | absolute path of the loaded file
   error?: string; // set when a config file existed but failed to load/validate
+  unreadable?: boolean; // some configs/ file could not be read — it may have been this repo's own
   warning?: string; // non-fatal resolver notes (applies_to tie, shadowed root file, unreadable sibling)
   selection?: string; // how this config was chosen (named match / configs default / root file / defaults)
 }
@@ -169,6 +170,11 @@ export function loadFrom(path: string): WikiConfig {
         ...(Array.isArray(c.aliases) ? { aliases: c.aliases.map(String) } : {}),
         ...(c.prompt !== undefined ? { prompt: String(c.prompt) } : {}),
       }));
+    } else if (raw.category !== undefined && !Array.isArray(raw.category)) {
+      // One bracket short: the defaults stand in for categories this file tried to declare, a
+      // `review = "human"` possibly among them.
+      cfg.unreadable = true;
+      cfg.warning = "[category] is ignored: write each category as [[category]]";
     }
     if (raw.topic?.dir !== undefined) cfg.topicDir = String(raw.topic.dir);
     if (raw.queue?.dir !== undefined) cfg.queueDir = String(raw.queue.dir);
@@ -261,8 +267,9 @@ function _scan(): Candidate[] {
 }
 
 function _finish(cfg: WikiConfig, warnings: string[], selection: string): WikiConfig {
+  if (_scan().some((c) => c.parseError)) cfg.unreadable = true;
   cfg.selection = selection;
-  if (warnings.length) cfg.warning = warnings.join(" · ");
+  if (warnings.length) cfg.warning = [cfg.warning, ...warnings].filter(Boolean).join(" · ");
   return cfg;
 }
 
@@ -346,8 +353,39 @@ export function domainToDir(domain: string, cfg: WikiConfig = getConfig()): stri
       if (d.includes(c.domain)) return c.dir;
       if (c.aliases?.some((a) => d.includes(a))) return c.dir;
     }
+    // An alias in another letter case matches only what nothing else claimed: it must not pull
+    // `decision-review` away from the category a person confirms.
+    for (const c of cfg.categories) if (c.aliases?.some((a) => d.includes(a.toLowerCase()))) return c.dir;
   }
   return cfg.categories.find((c) => c.review === "model")!.dir;
+}
+
+export interface CommitMemoTargets {
+  decision?: string; // folder for a new rule or a reasoned choice
+  lesson?: string; // folder for a failure not to repeat
+}
+
+/** Every category that declares `name` as its domain or an alias — spelling and case aside. */
+const declaredCategories = (name: string, cfg: WikiConfig): CategoryDef[] =>
+  cfg.categories.filter((c) => [c.domain, ...(c.aliases ?? [])].some((d) => typeKey(d) === name));
+
+/**
+ * The folders a commit memo (commit-memo.ts) may be written to, per kind of content: the category
+ * that declares it. If ANY category declaring it is confirmed by a person or is the review queue, the
+ * kind has NO folder — not the other claimant's, not the other kind's — whatever the order they are
+ * declared in. A config standing in for one that could not be read authorizes nothing.
+ */
+export function commitMemoTargets(cfg: WikiConfig = getConfig()): CommitMemoTargets {
+  if (cfg.error || cfg.unreadable) return {};
+  const folder = (names: string[]): string | undefined => {
+    const owners = names.flatMap((name) => declaredCategories(name, cfg));
+    if (!owners.every((c) => c.review === "model" && c.dir !== cfg.queueDir)) return undefined;
+    // several writable claimants: the one named for it, else the first in reading order
+    return names.flatMap((name) => owners.find((c) => c.domain === name)?.dir ?? [])[0] ?? owners.map((c) => c.dir).sort()[0];
+  };
+  const decision = folder(["decision"]);
+  const lesson = folder(["insight", "lesson"]);
+  return { ...(decision !== undefined ? { decision } : {}), ...(lesson !== undefined ? { lesson } : {}) };
 }
 
 // Does this category folder require the human-judgment queue?
@@ -551,8 +589,29 @@ export function renderRuleCategories(lang: "ko" | "en", cfg: WikiConfig = getCon
 }
 
 /**
+ * Cold-start rule 1's "scan the titles first", or "" when the config declares neither decisions nor
+ * lessons. Unlike a memo's folders (commitMemoTargets) this covers human-gated categories too:
+ * confirming a page is a person's job, reading it is not. Names come from a config file and land in
+ * a command the agent runs, so anything beyond a plain name is quoted. One command per folder:
+ * PowerShell takes a second path for a name filter and lists nothing.
+ */
+export function renderRuleTitleScan(lang: "ko" | "en", cfg: WikiConfig = getConfig()): string {
+  const dirs = new Set(["decision", "insight", "lesson"].flatMap((name) => declaredCategories(name, cfg).map((c) => c.dir)));
+  if (!dirs.size) return "";
+  const paths = [...dirs].map((d) => `docs/wiki/${d}`)
+    .map((p) => `\`ls ${/^[\p{L}\p{N}_./-]+$/u.test(p) ? p : `'${p.replaceAll("'", "'\\''")}'`}\``).join(", ");
+  return lang === "ko"
+    ? `동작·기본값·구조·규칙을 바꾸는 요청이면 ${paths}로 제목을 먼저 훑고 관련 1~2쪽만 읽는다.`
+    : `If a request changes behavior, a default, structure or a rule, first scan titles with ${paths} and read only the 1-2 relevant pages.`;
+}
+
+/**
  * The cold-start's authoring rule, compressed to what a session must know BEFORE it authors:
- * write only at the user's explicit request, and where the full rules live.
+ * write only when the user asks for a commit or a save, and where the full rules live. A commit
+ * request counts because the memo shows up in the diff, where the user reviews it like code; what
+ * that memo looks like arrives with the commit turn (commit-memo.ts), not here. A config with no
+ * memo folder keeps the save-only rule, and so does a repository whose commits cannot take the wiki
+ * (`targets`, from commit-memo.memoTargets).
  *
  * The long form (categories · human queue · grounding · frontmatter) is not dropped — it is
  * carried by the /wiki-save skill at the moment authoring actually happens, and by
@@ -560,8 +619,14 @@ export function renderRuleCategories(lang: "ko" | "en", cfg: WikiConfig = getCon
  * bought a duplicate of both and cost ~1.3KB of every session, including the many that never
  * touch the wiki. Measured on the largest wiki here (236 pages): the rules block was 24.2% of a 7.7KB cold start.
  */
-export function renderRuleAuthoringBrief(lang: "ko" | "en", cfg: WikiConfig = getConfig()): string {
+export function renderRuleAuthoringBrief(lang: "ko" | "en", cfg: WikiConfig = getConfig(), targets: CommitMemoTargets = commitMemoTargets(cfg)): string {
   const q = cfg.queueDir;
+  const { decision, lesson } = targets;
+  if (decision !== undefined || lesson !== undefined) {
+    return lang === "ko"
+      ? `2) 위키 지식은 사용자가 커밋이나 저장(/wiki-save, /wiki-deep 등)을 요청했을 때만 만들거나 고치거나 지운다. 커밋 요청에는 그 턴에 안내되는 짧은 메모만 쓴다. 제안만으로는 허가되지 않는다. 카테고리·${q}(사람 판단)·근거·frontmatter 규칙은 저장 명령을 쓸 때만 스킬이나 \`llmwiki conventions\`로 확인한다.`
+      : `2) Create, edit, or delete wiki knowledge only when the user asks for a commit or a save (/wiki-save, /wiki-deep, or equivalent). For a commit, write only the short memo described in that turn. A suggestion is not authorization. Check the skill or \`llmwiki conventions\` for categories, ${q} (human judgment), grounding and frontmatter only when running a save command.`;
+  }
   return lang === "ko"
     ? `2) 위키 지식 저작은 사용자가 명시적으로 요청한 경우에만 수행한다: /wiki-save, /wiki-deep 또는 동등한 명시적 저장 요청. 요청 전에는 위키 지식을 만들거나 수정하거나 삭제하지 않는다. 제안만으로는 허가되지 않는다. 카테고리·${q}(사람 판단)·근거·frontmatter 규칙은 해당 스킬 또는 \`llmwiki conventions\`를 따른다.`
     : `2) Author wiki knowledge only when the user explicitly requests /wiki-save, /wiki-deep, or an equivalent explicit save. Do not create, edit, or delete wiki knowledge before that request. A suggestion is not authorization. Follow the skill or \`llmwiki conventions\` for categories, ${q} (human judgment), grounding and frontmatter.`;

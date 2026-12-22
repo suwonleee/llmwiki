@@ -221,7 +221,10 @@ describe("relocated rules live in their sections", () => {
       "Only **direction shifts** and **unresolved contradictions** go to `0_review`",
       "**save-current fails (no exact match) → file NOTHING for this session**",
       "**never re-summarize other wiki pages**",
-      "cold-start rule 3 defers ALL mid-session page-writing",
+      // was "defers ALL mid-session page-writing": a commit request now permits a short memo first
+      "only a commit memo (cold-start rule 2) comes earlier",
+      // a memo edits its page in place, so the close-out must not "restore" the superseded body
+      "leave a page it revised as is (earlier body: git history)",
       "**never `author:`**",
       "`status: deprecated` + `superseded_by: <new page path>`",
       "llmwiki okf <repo> --commit --if-okf",

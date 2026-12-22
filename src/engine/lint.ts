@@ -25,6 +25,7 @@ import {
 import { parseExcerpts, verifyExcerpt } from "./excerpt.ts";
 import { hasSecret } from "./screen.ts";
 import { L0_BUDGET, L0_LINT_BUDGET, TOPIC_BUDGET } from "./budgets.ts";
+import { isShortMemo } from "./commit-memo.ts";
 import { effectiveKo, getConfig, type WikiConfig } from "./config.ts";
 import { parseFrontmatter as parseFrontmatterBoundary, type Frontmatter } from "./frontmatter.ts";
 import { checkConcept, checkIndex, checkLog, isRetired, linkTextOnly, parseYamlBlock, splitFrontmatter, type OkfIssue } from "./okf.ts";
@@ -482,6 +483,8 @@ export class Linter {
   _frontmatter(doc: WikiDoc, meta: Readonly<Record<string, string | readonly string[]>>, fm?: Frontmatter): LintIssue[] {
     const path = this._p(doc);
     if (!meta || Object.keys(meta).length === 0) {
+      if (isShortMemo(doc.relative_path || "", doc.content ?? "", this.cfg))
+        return [{ severity: "warn", code: "missing-frontmatter", path, message: "short memo has no YAML frontmatter — `llmwiki okf <repo> --commit` fills it in" }];
       return [
         { severity: "error", code: "missing-frontmatter", path, message: "wiki page has no YAML frontmatter" },
       ];

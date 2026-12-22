@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { canonicalRoot } from "./repo-write.ts";
 
 export type SaveNudgeEvent = "completed" | "declined";
-interface NudgeState { turns: number; signal: boolean; last: string; emitted: boolean; terminal?: SaveNudgeEvent }
+interface NudgeState { turns: number; signal: boolean; last: string; emitted: boolean; terminal?: SaveNudgeEvent; memo?: string }
 const NOFOLLOW = constants.O_NOFOLLOW ?? 0;
 const MAX_BYTES = 2048;
 const MIN_TURNS = 8;
@@ -43,7 +43,7 @@ function change(repo: string, session: string, apply: (st: NudgeState) => string
     let st: NudgeState = { turns: 0, signal: false, last: "", emitted: false };
     if (stat.size) {
       const parsed = JSON.parse(readFileSync(fd, "utf8"));
-      if (!Number.isSafeInteger(parsed.turns) || parsed.turns < 0 || parsed.turns > 1_000_000 || typeof parsed.signal !== "boolean" || typeof parsed.emitted !== "boolean" || typeof parsed.last !== "string" || !/^[a-f0-9]{64}$/.test(parsed.last) || (parsed.terminal !== undefined && !["completed", "declined"].includes(parsed.terminal))) return { ok: false, text: "" };
+      if (!Number.isSafeInteger(parsed.turns) || parsed.turns < 0 || parsed.turns > 1_000_000 || typeof parsed.signal !== "boolean" || typeof parsed.emitted !== "boolean" || typeof parsed.last !== "string" || !/^[a-f0-9]{64}$/.test(parsed.last) || (parsed.terminal !== undefined && !["completed", "declined"].includes(parsed.terminal)) || (parsed.memo !== undefined && !/^[a-f0-9]{64}$/.test(parsed.memo))) return { ok: false, text: "" };
       st = parsed;
     }
     const text = apply(st);
@@ -64,9 +64,13 @@ export function hasSaveSignal(prompt: string): boolean {
   return /앞으로|하지\s*마|이걸로\s*가자|그게\s*아니라|정정|결정|\b(?:from now on|do not|don't|we decided|let['’]s use|correction|instead of)\b|今後|しないで|ではなく|以后|不要|决定/iu.test(prompt);
 }
 
-/** Model context only. The caller must deliver the returned hint; no human systemMessage. */
-export function observeSaveNudge(repo: string, prompt: string, session: string, opts: { ko?: boolean } = {}): string {
-  if (!saveNudgeEnabled() || !prompt.trim() || !session.trim() || /^\s*\/wiki-(?:save|deep)\b/i.test(prompt)) return "";
+/** A prompt that already runs the save procedure, in any harness's spelling. */
+export const SAVE_COMMAND = /^\s*[/$](?:[\w-]+:)?wiki-(?:save|deep)\b/i;
+
+/** Model context only. The caller must deliver the returned hint; no human systemMessage.
+ *  `commitMemo` answers whether a decision memo may go into this repository's commits (commit-memo.ts); asked only when the hint is due. */
+export function observeSaveNudge(repo: string, prompt: string, session: string, opts: { ko?: boolean; commitMemo?: () => boolean } = {}): string {
+  if (!saveNudgeEnabled() || !prompt.trim() || !session.trim() || SAVE_COMMAND.test(prompt)) return "";
   return change(repo, session, st => {
     if (st.terminal || st.emitted) return "";
     const last = digest(prompt);
@@ -76,10 +80,30 @@ export function observeSaveNudge(repo: string, prompt: string, session: string, 
     st.signal ||= hasSaveSignal(prompt);
     if (st.turns < MIN_TURNS || !st.signal) return "";
     st.emitted = true;
+    if (opts.commitMemo?.() ?? true) {
+      return opts.ko
+        ? "[llmwiki save hint — 모델용] 의미 있는 결정이 있었다면: 커밋하는 작업은 그 커밋에 짧은 위키 메모를 넣는 것으로 충분하다. 커밋 없이 끝날 때만 `/wiki-save`를 한 번 제안하라. 사용자가 원하지 않으면 다시 제안하지 마라."
+        : "[llmwiki save hint — model only] If this work produced a meaningful decision: when it is being committed, a short wiki memo in that commit is enough; offer `/wiki-save` once only if it ends without a commit. If the user declines, do not offer again.";
+    }
     return opts.ko
       ? "[llmwiki save hint — 모델용] 의미 있는 결정이 있었다면 작업을 마칠 때 `/wiki-save`를 한 번 제안하라. 사용자가 원하지 않으면 다시 제안하지 마라."
       : "[llmwiki save hint — model only] If this work produced a meaningful decision, offer `/wiki-save` once when wrapping up. If the user declines, do not offer again.";
   }).text;
+}
+
+/** Is the full commit-memo note due (commit-memo.ts)? True once per session and set of memo folders
+ *  (`targets`), and whenever the session's state cannot be written: repeating the note is better
+ *  than losing it. */
+export function claimCommitMemo(repo: string, session: string, targets: string): boolean {
+  const key = digest(targets);
+  let first = true;
+  const { ok } = change(repo, session, st => {
+    first = st.memo !== key;
+    st.memo = key;
+    if (!st.last) st.last = digest("");
+    return "";
+  });
+  return !ok || first;
 }
 
 /** Explicit warm assertion, after successful close-out or a clear refusal. Enqueue is neither. */

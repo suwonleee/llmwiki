@@ -68,7 +68,7 @@ llmwiki --version
 
 `llmwiki <command> --help`
 
-`/wiki-save` preserves this session's decisions and refreshes the handoff. Use `/wiki-deep` for backlog, topic consolidation and semantic review. Wiki knowledge is created, changed or deleted only at your explicit request; a save hint does not authorize a write.
+`/wiki-save` preserves this session's decisions and refreshes the handoff. Use `/wiki-deep` for backlog, topic consolidation and semantic review. Wiki knowledge is created, changed or deleted only when you ask for a commit or a save. A commit you ask for may carry one memo of 10 lines or fewer, which you review in the diff; a save hint does not authorize a write.
 
 Automatic hooks retrieve context and maintain local state. Related commit messages can supplement wiki excerpts; retired, cold, stale or disputed rules are withheld from automatic rule injection. [Read the workflow and controls](readmes/GUIDE.md#saving-and-retrieval).
 
@@ -100,6 +100,7 @@ Uninstall before moving or deleting the clone. Wiki files stay in your repositor
 ## Documentation
 
 - [User guide](readmes/GUIDE.md) — plugin/manual installation, configuration, team use, troubleshooting and measurement results.
+- [Agent guide](readmes/AGENT-GUIDE.md) — use the wiki without installing the engine: a short block for `AGENTS.md`.
 - [Installation details](reference/INSTALLATION_FLOW.md) · [setup_text.md](setup_text.md)
 - [Contributing](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md) · [Support](SUPPORT.md)
 - [Privacy](PRIVACY.md) · [License: Apache-2.0](LICENSE)

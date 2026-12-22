@@ -28,7 +28,7 @@ import { closeSync, constants as fsConstants, existsSync, mkdirSync, openSync, r
 import { homedir, tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { observeSaveNudge } from "./save-nudge.ts";
+import { turnNote } from "./commit-memo.ts";
 import { inspectEnrollment } from "./enrollment.ts";
 import { sourceChangedPages } from "./source-freshness.ts";
 import { WikiIndex } from "./db.ts";
@@ -527,11 +527,11 @@ export function buildTurnContext(
   repo: string,
   prompt: string,
   sessionId = "",
-  opts: { affinity?: AffinityFile | null } = {},
+  opts: { affinity?: AffinityFile | null; forgets?: boolean } = {},
 ): string {
   // Hook adapters retain their enrollment gate. No transcript reads or project-state writes.
   // Reserve the reminder before retrieval so it never pushes a turn over the shared cap.
-  const hint = observeSaveNudge(repo, prompt ?? "", sessionId, { ko: isRepoKorean(repo) });
+  const hint = turnNote(repo, prompt ?? "", sessionId, opts.forgets);
   const room = TURN_MAX_CHARS - (hint ? hint.length + 1 : 0);
   const records = recordsTurnContext(repo, prompt, sessionId, opts, room);
   // An exceptionally long absence-name list may exceed its channel's allowance. Omit that

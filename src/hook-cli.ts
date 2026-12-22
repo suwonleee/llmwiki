@@ -197,21 +197,23 @@ async function openCodeContext(repo: string): Promise<void> {
     process.exitCode = 1;
     return;
   }
-  const [{ wikiRootFor }, { buildContext }, { buildTurnContext }, { recordEmission }] = await Promise.all([
+  const [{ wikiRootFor }, { buildContext }, { buildTurnContext }, { commitMemoLine }, { recordEmission }] = await Promise.all([
     import("./engine/wiki-root.ts"),
     import("./engine/context.ts"),
     import("./engine/turncontext.ts"),
+    import("./engine/commit-memo.ts"),
     import("./engine/observe.ts"),
   ]);
   const root = wikiRootFor(repo, inspectEnrollment(repo).worktree);
   const cold = hasFlag("--include-cold") ? buildContext(root) : "";
-  const turn = prompt ? buildTurnContext(root, prompt, sessionId) : "";
+  const turn = prompt ? buildTurnContext(root, prompt, sessionId, { forgets: true }) : "";
   if (cold) recordEmission(root, sessionId, "cold_start", cold);
   if (turn) recordEmission(root, sessionId, "turn_context", turn);
   // `notice` is the person-facing update line for the plugin to show as a toast; it travels only
   // with the cold start, so a session hears it once.
   const notice = cold ? await humanNotice(root) : "";
-  process.stdout.write(JSON.stringify({ cold, turn, notice }) + "\n");
+  // `keep` is the part of `turn` the plugin repeats on the turn's later requests.
+  process.stdout.write(JSON.stringify({ cold, turn, notice, keep: commitMemoLine(turn) }) + "\n");
 }
 
 const command = Bun.argv[2] ?? "";
