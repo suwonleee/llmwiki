@@ -49,6 +49,7 @@ const ALLOWED_MUTATORS: Record<string, string> = {
   "engine/update-check.ts": "records the daily origin check in the machine-local state root; reads the engine clone's own package.json — never repository content",
   "engine/claude.ts": "creates and removes the throwaway cwd for a generative subprocess",
   "engine/doctor.ts": "repairs HARNESS configuration (~/.claude, ~/.codex), never a repository",
+  "engine/plugin-copy.ts": "removes entries an earlier repair left in a Claude profile (settings.json, commands/), never a repository",
   "engine/claude-commands.ts": "writes the /wiki-* command files into a Claude profile (harness config), reading only this clone's own skill/ sources",
   "engine/sqlite-open.ts":
     "copies a foreign harness database into a private OS temp dir when its own directory is not writable, and removes that copy on close — never repository content",

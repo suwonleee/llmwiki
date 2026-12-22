@@ -86,6 +86,16 @@ case "$HARNESS" in
         ;;
 esac
 
+# Same rule as src/engine/plugin-copy.ts: nothing is installed from a folder a plugin update removes.
+case "$ROOT/$UNINSTALL" in
+    */plugins/cache/*/0)
+        echo "🔴 this copy belongs to a plugin ($ROOT)." >&2
+        echo "   The plugin brings its own hooks and commands, and its next update removes this folder." >&2
+        echo "   For the full install: git clone https://github.com/suwonleee/llmwiki.git && llmwiki/setup.sh" >&2
+        exit 1
+        ;;
+esac
+
 BUN="$(command -v bun || true)"
 [ -z "$BUN" ] && { echo "🔴 bun not found on PATH — install Bun first: https://bun.sh"; exit 1; }
 BUN_VERSION="$("$BUN" --version 2>/dev/null || true)"

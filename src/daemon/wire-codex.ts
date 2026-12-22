@@ -25,6 +25,7 @@ import { delimiter, dirname, join } from "node:path";
 import { insertAfterFrontmatter } from "../engine/frontmatter.ts";
 import { RETIRED_CODEX_SKILLS } from "../engine/install-history.ts";
 import { CLONE_ROOT, CLONE_ROOT_SHELL, ENGINE_CLI_TOKEN, engineCliCommand, hookCliCommand } from "../engine/paths.ts";
+import { refuseInPluginCopy } from "../engine/plugin-copy.ts";
 import { envValueOutsideRepoFiles } from "../engine/env-policy.ts";
 import { FRONTMATTER_GATE, SKILL_POLICY_REL, skillPolicyYaml } from "../engine/skill-policy.ts";
 import { effectiveStateRoot } from "../engine/state-dir.ts";
@@ -702,6 +703,7 @@ if (unknown) {
   process.stderr.write(usage());
   process.exit(2);
 }
+if (!args.includes("--revert")) refuseInPluginCopy();
 const dryRun = args.includes("--dry-run");
 try {
   process.exit(args.includes("--revert") ? revert(dryRun) : apply(dryRun));

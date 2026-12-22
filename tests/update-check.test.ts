@@ -465,7 +465,7 @@ test("a plugin's agent is not sent to run setup either", () => {
     input: JSON.stringify({ session_id: "s", cwd: repo }), encoding: "utf8",
     env: { ...process.env, LLMWIKI_LANG: "en", LLMWIKI_STATE_DIR: process.env.LLMWIKI_STATE_DIR ?? tmp("llmwiki-upd-state-"), ...extra },
   }).stdout;
-  expect(start({})).toContain("./setup.sh"); // a clone whose setup never finished still says so
+  expect(start({})).toMatch(/\.\/setup\.sh/); // a clone whose setup never finished still says so
   expect(start({ CLAUDE_PLUGIN_ROOT: root })).toContain("[llmwiki");
-  expect(start({ CLAUDE_PLUGIN_ROOT: root })).not.toContain("setup.sh");
+  expect(start({ CLAUDE_PLUGIN_ROOT: root })).not.toMatch(/setup\.sh/);
 });

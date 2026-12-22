@@ -79,6 +79,10 @@ $ARGUMENTS
    selected harness's llmwiki-owned files are current, and carry trust, enrollment, and backlog
    warnings into the final report.
 
+   A `[plugin]` line means this engine runs as a plugin, which brings its own hooks and commands.
+   Skip the repairs below, and never run `setup.sh`, `daemon/install.sh` or a `wire*.ts` from the
+   plugin's folder: its next update removes that folder.
+
    Claude's scoped `--fix` restores missing owned hooks and command files. If the report instead
    shows a wrong-clone hook, or Codex/OpenCode reports missing or stale owned wiring, run only the
    matching clone-pinned repair:
@@ -106,7 +110,13 @@ $ARGUMENTS
    explicitly and do not claim the hooks are active before that verdict.
 
 2. Set REPO to the current project root (`$CLAUDE_PROJECT_DIR` when available, otherwise cwd).
-   Run:
+
+   Run `llmwiki status <repo>`. If it says `not enrolled`, llmwiki is off here, and this command is
+   how a plugin user turns it on. When the person asked for that, run `llmwiki init <repo>`.
+   Otherwise tell them what it does (creates `docs/wiki/`, and lets the installed hooks read it in
+   this repository) and ask once; if they decline, stop here.
+
+   Then run:
 
    ```sh
    llmwiki wiki-doctor <repo> --fix

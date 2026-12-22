@@ -21,6 +21,7 @@ import { delimiter, dirname, join } from "node:path";
 import { insertAfterFrontmatter } from "../engine/frontmatter.ts";
 import { RETIRED_OPENCODE_COMMANDS } from "../engine/install-history.ts";
 import { CLONE_ROOT, ENGINE_CLI_TOKEN, engineCliCommand } from "../engine/paths.ts";
+import { refuseInPluginCopy } from "../engine/plugin-copy.ts";
 import { envValueOutsideRepoFiles } from "../engine/env-policy.ts";
 
 const HOME = process.env.HOME?.trim() || homedir();
@@ -329,6 +330,7 @@ if (unknown) {
   process.stderr.write(usage());
   process.exit(2);
 }
+if (!args.includes("--revert")) refuseInPluginCopy();
 const dryRun = args.includes("--dry-run");
 try {
   process.exit(args.includes("--revert") ? revert(dryRun) : apply(dryRun));

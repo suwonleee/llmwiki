@@ -37,7 +37,7 @@ if [ -n "$CLAUDE_PLUGIN_ROOT" ]; then
   # A machine that ALSO ran setup.sh injects through its own wiring; running both delivers every
   # block twice (measured). The clone install wins — it carries the capture daemon.
   for W in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" "${CODEX_HOME:-$HOME/.codex}/hooks.json"; do
-    grep -q 'hooks/sessionstart-inject.sh' "$W" 2>/dev/null && exit 0
+    grep -o "[^'\" ]*hooks/sessionstart-inject.sh" "$W" 2>/dev/null | grep -qv '/plugins/cache/' && exit 0
   done
   # The plugin's one prerequisite, said once per session. Without this line a bun-less install
   # is indistinguishable from "the plugin does nothing" — a measured first-five-minutes failure,

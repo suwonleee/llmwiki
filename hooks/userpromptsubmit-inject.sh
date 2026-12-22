@@ -32,7 +32,7 @@ PROJ="${CLAUDE_PROJECT_DIR:-$PWD}"
 # checked. Silent here; the once-per-session notice (bun missing) belongs to SessionStart.
 if [ -n "$CLAUDE_PLUGIN_ROOT" ]; then
   for W in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" "${CODEX_HOME:-$HOME/.codex}/hooks.json"; do
-    grep -q 'hooks/userpromptsubmit-inject.sh' "$W" 2>/dev/null && exit 0
+    grep -o "[^'\" ]*hooks/userpromptsubmit-inject.sh" "$W" 2>/dev/null | grep -qv '/plugins/cache/' && exit 0
   done
 fi
 

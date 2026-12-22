@@ -22,6 +22,7 @@ import { EXPIRY_WARN_DAYS, healthReadOnly, pendingPastRetentionReadOnly } from "
 import { effectiveStateRoot, probeStateRoot, planStateMigration } from "./state-dir.ts";
 import { inspectEnrollment } from "./enrollment.ts";
 import { detectConfigDrift } from "./migrate.ts";
+import { isPluginCopy, pluginLeftovers } from "./plugin-copy.ts";
 import { hasInstallReceipt, liveEngineVersion, readUpdateCheck, updateAvailable } from "./update-check.ts";
 import {
   HARNESSES,
@@ -965,6 +966,8 @@ export function runDoctor(
     }
   }
 
+  if (isPluginCopy()) return summary(issues + reportPluginInstall(harness, fix), 0);
+
   // daemon installed? (OS-aware: macOS launchd / Linux systemd / cron·nohup / Windows Startup)
   if (process.platform === "win32") {
     // Windows has no unelevated supervisor, so "installed" and "running" are genuinely two facts
@@ -1403,6 +1406,10 @@ export function runDoctor(
     }
   }
 
+  return summary(issues, actions);
+}
+
+function summary(issues: number, actions: number): number {
   console.log("=== summary ===");
   if (issues === 0) {
     console.log(actions ? `  ✅ installed; ${actions} user action(s) required above.` : "  ✅ healthy.");
@@ -1410,4 +1417,29 @@ export function runDoctor(
   }
   console.log(`  ⚠️ ${issues} issue(s). See above.`);
   return 1;
+}
+
+/** A plugin install has no wiring to check. What can be wrong is wiring somebody added to it. */
+function reportPluginInstall(harness: DoctorHarness, fix: boolean): number {
+  console.log("  [plugin] ✅ runs as a plugin: it brings its own hooks and commands and is updated by its harness");
+  console.log("  [plugin] • not included: the background capture daemon and the `llmwiki` command (clone install only)");
+  let issues = 0;
+  for (const profile of harness === "claude" || harness === "all" ? claudeProfiles() : []) {
+    const name = basename(profile);
+    if (!existsSync(join(profile, "settings.json"))) continue;
+    try {
+      const left = pluginLeftovers(profile, fix);
+      if (!left.hooks && !left.commands) continue;
+      const what = `${left.hooks} hook(s) and ${left.commands} command file(s) an earlier repair tied to a plugin's folder`;
+      if (fix) console.log(`  [${name}] 🔧 removed ${what}${left.backup ? ` (backup: ${left.backup})` : ""}`);
+      else {
+        console.log(`  [${name}] ⚠️ ${what}: the plugin's next update breaks them. Remove: \`doctor --harness claude --fix\``);
+        issues += 1;
+      }
+    } catch (error) {
+      console.log(`  [${name}] 🔴 ${error instanceof Error ? error.message : String(error)} — left untouched`);
+      issues += 1;
+    }
+  }
+  return issues;
 }

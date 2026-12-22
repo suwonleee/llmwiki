@@ -17,6 +17,16 @@ set -e
 LABEL="com.llmwiki.daemon"
 UNIT="llmwiki-daemon.service"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd -P)"
+# Same rule as src/engine/plugin-copy.ts: nothing is installed from a folder a plugin update removes.
+case "$ROOT/${1:-install}" in
+    */plugins/cache/*/--uninstall) ;;
+    */plugins/cache/*)
+        echo "🔴 this copy belongs to a plugin ($ROOT)." >&2
+        echo "   The plugin brings its own hooks and commands, and its next update removes this folder." >&2
+        echo "   For the full install: git clone https://github.com/suwonleee/llmwiki.git && llmwiki/setup.sh" >&2
+        exit 1
+        ;;
+esac
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 SYSTEMD_UNIT="$HOME/.config/systemd/user/$UNIT"
 # Empty means "ask the engine" (src/engine/state-bootstrap.ts). Hardcoding <clone>/.state here is

@@ -31,7 +31,7 @@ PROJ="${CLAUDE_PROJECT_DIR:-$PWD}"
 # its own hook already serves this edit — a second copy would gate it twice.
 if [ -n "$CLAUDE_PLUGIN_ROOT" ]; then
   for W in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" "${CODEX_HOME:-$HOME/.codex}/hooks.json"; do
-    grep -q 'hooks/pretooluse-inject.sh' "$W" 2>/dev/null && exit 0
+    grep -o "[^'\" ]*hooks/pretooluse-inject.sh" "$W" 2>/dev/null | grep -qv '/plugins/cache/' && exit 0
   done
 fi
 

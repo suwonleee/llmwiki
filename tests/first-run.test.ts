@@ -4,18 +4,25 @@
 // (2026-12-22). The editor-only install is in setup-claude-e2e.test.ts.
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { cpSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { onPath, pathCommand, spell } from "../src/daemon/path-hint.ts";
 import { hasInstallReceipt } from "../src/engine/update-check.ts";
 import { git, makeGitRepo, tempDir } from "./support/git-repo.ts";
+import { supervisorStubs } from "./support/service-definition.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const CLI = join(ROOT, "src", "cli.ts");
-const SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
 const dirs: string[] = [];
 const temp = (name: string) => { const d = tempDir(`llmwiki-first-run-${name}-`); dirs.push(d); return d; };
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+/** A home of its own, and a service manager that is not the developer's. */
+function isolated(home: string) {
+  const bin = join(home, "bin");
+  mkdirSync(bin);
+  for (const [name, body] of Object.entries(supervisorStubs())) writeFileSync(join(bin, name), body, { mode: 0o755 });
+  return { PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: home, LLMWIKI_STATE_DIR: join(home, "state"), LLMWIKI_LANG: "en" };
+}
 
 // The README's next command after setup failed with "command not found": the line setup printed was
 // buried in the middle of its output and lasted only until that terminal closed.
@@ -46,9 +53,8 @@ describe("putting `llmwiki` on PATH", () => {
 
 test("doctor does not claim that files changed since an install that never happened", () => {
   const home = temp("doctor-home");
-  const doctor = (extra: Record<string, string> = {}) => spawnSync(process.execPath, [CLI, "doctor", "--harness", "claude"], {
-    encoding: "utf8", env: { PATH: `${dirname(process.execPath)}:${SYSTEM_PATH}`, HOME: home, LLMWIKI_STATE_DIR: join(home, "state"), LLMWIKI_LANG: "en", ...extra },
-  }).stdout;
+  const env = isolated(home);
+  const doctor = (extra: Record<string, string> = {}) => spawnSync(process.execPath, [CLI, "doctor", "--harness", "claude"], { encoding: "utf8", env: { ...env, ...extra } }).stdout;
   expect(hasInstallReceipt(join(home, "state"))).toBe(false);
   expect(doctor()).toContain("[update] • not installed by setup yet");
   expect(doctor()).not.toContain("changed after the last successful install");
@@ -57,7 +63,7 @@ test("doctor does not claim that files changed since an install that never happe
 
 test("doctor names the engine files only when one is missing", () => {
   const home = temp("core");
-  const env = { PATH: `${dirname(process.execPath)}:${SYSTEM_PATH}`, HOME: home, LLMWIKI_STATE_DIR: join(home, "state"), LLMWIKI_LANG: "en" };
+  const env = isolated(home);
   const core = (root: string) => spawnSync(process.execPath, [join(root, "src/cli.ts"), "doctor", "--harness", "claude"], { encoding: "utf8", env }).stdout.split("\n").filter((l) => l.includes("[core]"));
   expect(core(ROOT)).toEqual([expect.stringMatching(/^  \[core\] ✅ all \d+ engine files present$/)]);
   const clone = join(home, "clone");

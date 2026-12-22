@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { CLONE_ROOT } from "../engine/paths.ts";
+import { refuseInPluginCopy } from "../engine/plugin-copy.ts";
 import { onPath, pathCommand, spell } from "./path-hint.ts";
 
 const HOME = process.env.HOME?.trim() || homedir();
@@ -100,4 +101,5 @@ if (unknown) {
   console.error(`unknown option: ${unknown}`);
   process.exit(2);
 }
+if (!args.includes("--revert")) refuseInPluginCopy();
 process.exit(args.includes("--path-hint") ? pathHint() : args.includes("--revert") ? revert(args.includes("--dry-run")) : apply(args.includes("--dry-run")));

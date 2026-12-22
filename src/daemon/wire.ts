@@ -30,6 +30,7 @@ import {
 import { EDIT_HOOK_MATCHER } from "../engine/edit-rules.ts";
 import { RETIRED_CLAUDE_COMMANDS } from "../engine/install-history.ts";
 import { CLONE_ROOT, CLONE_ROOT_SHELL, engineCliCommand } from "../engine/paths.ts";
+import { refuseInPluginCopy } from "../engine/plugin-copy.ts";
 import { claudeConfigDirs } from "../engine/sources/claude.ts";
 
 const ROOT = CLONE_ROOT; // resolved from this file's location — path/name-agnostic
@@ -364,4 +365,5 @@ function revert(): number {
 }
 
 if (process.argv.includes("--revert")) process.exit(revert());
+refuseInPluginCopy();
 process.exit(apply(process.argv.includes("--dry-run")));
